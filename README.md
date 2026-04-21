@@ -10,6 +10,11 @@ Chandu Studio is a local-first automation workflow builder inspired by n8n. The 
 - Searchable node palette
 - Draggable workflow nodes
 - Node connections with shift-click
+- Zoom/pan with fit-to-view and focus selected
+- Minimap with viewport overlay
+- Marquee and multi-select
+- Copy/paste and delete selected nodes
+- Keyboard shortcuts for canvas controls
 - Inspector for labels and parameters
 - Workflow save/load
 - Workflow JSON export
@@ -98,6 +103,27 @@ true
 false
 ```
 
+## Canvas Controls
+
+### Mouse and Trackpad
+
+- Wheel to zoom in and out
+- Drag with middle mouse to pan
+- Hold Space and drag to pan
+- Drag on empty canvas to marquee select
+
+### Keyboard
+
+- `Ctrl` + `Shift` + `H` fit to view
+- `Ctrl` + `Shift` + `F` focus selected
+- `Ctrl` + `0` reset zoom
+- `Ctrl` + `+` / `-` zoom in/out
+- `Ctrl` + `A` select all
+- `Ctrl` + `C` copy selection
+- `Ctrl` + `V` paste selection
+- `Delete` / `Backspace` delete selection
+- `Esc` clear selection
+
 ## API Access
 
 FastAPI automatically exposes interactive API docs:
@@ -146,10 +172,10 @@ API keys are currently stored in browser local storage or node params. Treat thi
 
 | Area | Status |
 | --- | --- |
-| Visual canvas | Basic working canvas, draggable nodes, edges |
-| Zoom/pan/minimap | Not yet |
+| Visual canvas | Draggable nodes, edges, marquee select |
+| Zoom/pan/minimap | Working with fit/focus and LOD |
 | Node palette/search | Working |
-| Undo/redo/copy/paste | Not yet |
+| Undo/redo/copy/paste | Copy/paste working, undo/redo not yet |
 | Core trigger/action/logic nodes | Started |
 | JSON data pipeline | Started |
 | Workflow CRUD | Working locally and through API |
