@@ -1,0 +1,38 @@
+# Local runtime data
+.chandu-studio/
+.sixth/
+venv/
+__pycache__/
+*.py[cod]
+
+# Installed Electron/Chromium runtime binaries
+Chandu Studio.exe
+Uninstall Chandu Studio.exe
+LICENSE.electron.txt
+LICENSES.chromium.html
+*.dll
+*.pak
+*.bin
+*.dat
+*.asar
+resources/app.asar.original
+resources/elevate.exe
+locales/
+resources.pak
+vk_swiftshader_icd.json
+
+# Old generated bundles from the unpacked installed app
+resources/app/build/static/js/main.*
+resources/app/build/static/js/*.chunk.js
+resources/app/build/static/js/*.chunk.js.map
+resources/app/build/static/css/main.*
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*

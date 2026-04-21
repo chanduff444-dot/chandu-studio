@@ -1,0 +1,490 @@
+const API = "http://127.0.0.1:8000";
+
+const state = {
+  projects: [],
+  activeProjectId: null,
+  catalog: [],
+  selectedNodeId: null,
+  nodeStatus: {},
+  logs: [],
+  output: null,
+  executions: [],
+  chatReply: "",
+  dragging: null,
+};
+
+const defaultCatalog = [
+  { id: "manual_trigger", name: "Manual Trigger", category: "Trigger", description: "Start a workflow manually.", params: { label: "Start" } },
+  { id: "llm_chat", name: "AI Chat", category: "AI", description: "Send a prompt to a local model.", params: { model: "ollama", prompt: "{{input}}" } },
+  { id: "http_request", name: "HTTP Request", category: "Action", description: "Make an outbound API call.", params: { method: "GET", url: "https://httpbin.org/json", body: "" } },
+  { id: "condition", name: "IF Condition", category: "Logic", description: "Continue only when true.", params: { condition: "true" } },
+];
+
+function uid(prefix) {
+  return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function activeProject() {
+  return state.projects.find((project) => project.id === state.activeProjectId);
+}
+
+function selectedNode() {
+  const project = activeProject();
+  return project?.nodes.find((node) => node.id === state.selectedNodeId);
+}
+
+function api(path, options = {}) {
+  return fetch(`${API}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  }).then((response) => {
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return response.json();
+  });
+}
+
+function createProject(name) {
+  return { id: uid("project"), name, nodes: [], edges: [] };
+}
+
+function init() {
+  const cached = JSON.parse(localStorage.getItem("chandu-studio-workspace") || "null");
+  state.projects = cached?.projects?.length ? cached.projects : [createProject("Project 1")];
+  state.activeProjectId = cached?.activeProjectId || state.projects[0].id;
+  render();
+  loadCatalog();
+  loadProjects();
+  loadExecutions();
+}
+
+async function loadCatalog() {
+  try {
+    const result = await api("/node-catalog");
+    state.catalog = result.nodes || defaultCatalog;
+  } catch {
+    state.catalog = defaultCatalog;
+    state.logs = ["Local API is still starting. Using the built-in node catalog for now."];
+  }
+  render();
+}
+
+async function loadProjects() {
+  try {
+    const workspace = await api("/projects");
+    if (workspace.projects?.length) {
+      state.projects = workspace.projects;
+      state.activeProjectId = workspace.activeProjectId || workspace.projects[0].id;
+      render();
+    }
+  } catch {
+    persistWorkspace();
+  }
+}
+
+function persistWorkspace() {
+  const workspace = { projects: state.projects, activeProjectId: state.activeProjectId };
+  localStorage.setItem("chandu-studio-workspace", JSON.stringify(workspace));
+  api("/projects", { method: "POST", body: JSON.stringify(workspace) }).catch(() => {});
+}
+
+async function loadExecutions() {
+  try {
+    const result = await api("/executions");
+    state.executions = result.executions || [];
+    renderHistory();
+  } catch {
+    state.executions = [];
+  }
+}
+
+function addNode(template) {
+  const project = activeProject();
+  const index = project.nodes.length;
+  const node = {
+    id: uid(template.id),
+    type: template.id,
+    label: template.name,
+    category: template.category,
+    description: template.description,
+    params: { ...(template.params || {}) },
+    x: 340 + (index % 3) * 260,
+    y: 100 + Math.floor(index / 3) * 150,
+  };
+  project.nodes.push(node);
+  if (project.nodes.length > 1) {
+    const previous = project.nodes[project.nodes.length - 2];
+    project.edges.push({ id: uid("edge"), source: previous.id, target: node.id });
+  }
+  state.selectedNodeId = node.id;
+  persistWorkspace();
+  render();
+}
+
+function updateSelected(patch) {
+  Object.assign(selectedNode(), patch);
+  persistWorkspace();
+  renderCanvas();
+}
+
+function updateParam(key, value) {
+  selectedNode().params[key] = value;
+  persistWorkspace();
+}
+
+function deleteSelected() {
+  const project = activeProject();
+  const id = state.selectedNodeId;
+  project.nodes = project.nodes.filter((node) => node.id !== id);
+  project.edges = project.edges.filter((edge) => edge.source !== id && edge.target !== id);
+  state.selectedNodeId = null;
+  persistWorkspace();
+  render();
+}
+
+async function runWorkflow() {
+  const project = activeProject();
+  state.logs = ["Starting local workflow..."];
+  state.output = null;
+  state.nodeStatus = {};
+  render();
+  try {
+    const result = await api("/run-workflow", {
+      method: "POST",
+      body: JSON.stringify({ workflow: project }),
+    });
+    state.logs = result.logs || [];
+    state.output = result.output || result;
+    state.nodeStatus = Object.fromEntries((result.output?.steps || []).map((step) => [step.agent, step.status]));
+    await loadExecutions();
+  } catch (error) {
+    state.logs = [`Run failed: ${error.message}`];
+  }
+  render();
+}
+
+async function saveWorkflow() {
+  try {
+    persistWorkspace();
+    await api("/save-workflow", {
+      method: "POST",
+      body: JSON.stringify({ workflow: activeProject() }),
+    });
+    state.logs = ["Workflow saved to .chandu-studio/workflow.json"];
+  } catch (error) {
+    state.logs = [`Save failed: ${error.message}`];
+  }
+  render();
+}
+
+async function loadWorkflow() {
+  try {
+    const result = await api("/load-workflow");
+    if (result.workflow) {
+      const project = result.workflow;
+      project.id = project.id || uid("project");
+      state.projects = [project];
+      state.activeProjectId = project.id;
+      state.selectedNodeId = project.nodes?.[0]?.id || null;
+      state.logs = ["Workflow loaded."];
+      persistWorkspace();
+    } else {
+      state.logs = ["No saved workflow found yet."];
+    }
+  } catch (error) {
+    state.logs = [`Load failed: ${error.message}`];
+  }
+  render();
+}
+
+function exportWorkflow() {
+  const project = activeProject();
+  const payload = JSON.stringify(project, null, 2);
+  const blob = new Blob([payload], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-workflow.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function renameProject() {
+  const project = activeProject();
+  const name = prompt("Project name", project.name);
+  if (!name?.trim()) return;
+  project.name = name.trim();
+  persistWorkspace();
+  render();
+}
+
+async function sendChat() {
+  const input = document.querySelector("#chat-input");
+  const message = input.value.trim();
+  if (!message) return;
+  state.chatReply = "Thinking...";
+  render();
+  try {
+    const result = await api("/chat", {
+      method: "POST",
+      body: JSON.stringify({ message, llm: "local" }),
+    });
+    state.chatReply = result.result?.chat_response?.reply || "No reply returned.";
+  } catch (error) {
+    state.chatReply = `Chat failed: ${error.message}`;
+  }
+  render();
+}
+
+function startDrag(event, nodeId) {
+  const node = activeProject().nodes.find((item) => item.id === nodeId);
+  state.dragging = {
+    nodeId,
+    offsetX: event.clientX - node.x,
+    offsetY: event.clientY - node.y,
+  };
+}
+
+function onPointerMove(event) {
+  if (!state.dragging) return;
+  const node = activeProject().nodes.find((item) => item.id === state.dragging.nodeId);
+  node.x = Math.max(8, event.clientX - state.dragging.offsetX);
+  node.y = Math.max(8, event.clientY - state.dragging.offsetY - 54);
+  renderCanvas();
+}
+
+function onPointerUp() {
+  if (state.dragging) persistWorkspace();
+  state.dragging = null;
+}
+
+function connectFromSelection(targetId) {
+  const project = activeProject();
+  const sourceId = state.selectedNodeId;
+  if (!sourceId || sourceId === targetId) return;
+  const exists = project.edges.some((edge) => edge.source === sourceId && edge.target === targetId);
+  if (!exists) project.edges.push({ id: uid("edge"), source: sourceId, target: targetId });
+  persistWorkspace();
+  render();
+}
+
+function render() {
+  document.querySelector("#app").innerHTML = `
+    <main class="studio">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">CS</span><span>Chandu Studio</span></div>
+        <div class="project-tabs">
+          ${state.projects.map((project) => `<button class="tab ${project.id === state.activeProjectId ? "active" : ""}" data-project="${project.id}">${escapeHtml(project.name)}</button>`).join("")}
+          <button class="icon-button" id="new-project" title="New project">+</button>
+        </div>
+        <div class="toolbar">
+          <button class="primary-button" id="run">Run</button>
+          <button class="secondary-button" id="save">Save</button>
+          <button class="secondary-button" id="load">Load</button>
+          <button class="secondary-button" id="rename">Rename</button>
+          <button class="secondary-button" id="export">Export</button>
+        </div>
+      </header>
+      <aside class="palette">
+        <div class="panel-title">Nodes</div>
+        <input class="search" id="node-search" placeholder="Search nodes" />
+        <div id="catalog"></div>
+      </aside>
+      <section class="canvas-shell"><div class="canvas" id="canvas"></div></section>
+      <aside class="inspector" id="inspector"></aside>
+      <section class="bottom-panel">
+        <div class="logs">
+          <div class="section-head">Execution Log</div>
+          <div class="logs-body">${formatLogs()}</div>
+        </div>
+        <div class="history">
+          <div class="section-head">History</div>
+          <div class="history-body" id="history"></div>
+        </div>
+        <div class="chat">
+          <div class="section-head">AI Chat</div>
+          <div class="chat-body">
+            <textarea id="chat-input" placeholder="Ask about this workflow"></textarea>
+            <button class="primary-button" id="send-chat">Send</button>
+            <div class="chat-reply">${escapeHtml(state.chatReply)}</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  `;
+
+  bindShell();
+  renderCatalog();
+  renderCanvas();
+  renderInspector();
+  renderHistory();
+}
+
+function bindShell() {
+  document.querySelectorAll("[data-project]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.activeProjectId = button.dataset.project;
+      state.selectedNodeId = null;
+      persistWorkspace();
+      render();
+    });
+  });
+  document.querySelector("#new-project").addEventListener("click", () => {
+    const project = createProject(`Project ${state.projects.length + 1}`);
+    state.projects.push(project);
+    state.activeProjectId = project.id;
+    persistWorkspace();
+    render();
+  });
+  document.querySelector("#run").addEventListener("click", runWorkflow);
+  document.querySelector("#save").addEventListener("click", saveWorkflow);
+  document.querySelector("#load").addEventListener("click", loadWorkflow);
+  document.querySelector("#rename").addEventListener("click", renameProject);
+  document.querySelector("#export").addEventListener("click", exportWorkflow);
+  document.querySelector("#send-chat").addEventListener("click", sendChat);
+  document.querySelector("#node-search").addEventListener("input", renderCatalog);
+}
+
+function renderCatalog() {
+  const query = document.querySelector("#node-search")?.value?.toLowerCase() || "";
+  const catalog = state.catalog.filter((item) => {
+    return `${item.name} ${item.category} ${item.description}`.toLowerCase().includes(query);
+  });
+  document.querySelector("#catalog").innerHTML = catalog.map((item) => `
+    <button class="node-card" data-node-template="${item.id}">
+      <div class="node-card-title"><span class="node-icon">${iconFor(item.category)}</span>${escapeHtml(item.name)}</div>
+      <div class="node-card-category">${escapeHtml(item.category)}</div>
+      <div class="node-card-desc">${escapeHtml(item.description)}</div>
+    </button>
+  `).join("");
+  document.querySelectorAll("[data-node-template]").forEach((button) => {
+    button.addEventListener("click", () => addNode(state.catalog.find((item) => item.id === button.dataset.nodeTemplate)));
+  });
+}
+
+function renderCanvas() {
+  const project = activeProject();
+  const canvas = document.querySelector("#canvas");
+  if (!canvas || !project) return;
+  const edges = project.edges.map((edge) => edgePath(project, edge)).join("");
+  canvas.innerHTML = `
+    <svg class="edges">${edges}</svg>
+    ${project.nodes.map((node) => `
+      <div class="workflow-node ${node.id === state.selectedNodeId ? "selected" : ""} ${nodeRunClass(node)}" style="left:${node.x}px;top:${node.y}px" data-node="${node.id}">
+        <div class="node-label"><span class="node-icon">${iconFor(node.category)}</span>${escapeHtml(node.label)}</div>
+        <div class="node-type">${escapeHtml(node.category)} / ${escapeHtml(node.type)}</div>
+        <div class="ports"><span class="port">in</span><span class="port">out</span></div>
+      </div>
+    `).join("")}
+  `;
+  document.querySelectorAll("[data-node]").forEach((element) => {
+    element.addEventListener("pointerdown", (event) => startDrag(event, element.dataset.node));
+    element.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (state.selectedNodeId && state.selectedNodeId !== element.dataset.node && event.shiftKey) {
+        connectFromSelection(element.dataset.node);
+      } else {
+        state.selectedNodeId = element.dataset.node;
+        render();
+      }
+    });
+  });
+  canvas.addEventListener("click", () => {
+    state.selectedNodeId = null;
+    render();
+  });
+}
+
+function renderInspector() {
+  const node = selectedNode();
+  const inspector = document.querySelector("#inspector");
+  if (!node) {
+    inspector.innerHTML = `<div class="panel-title">Inspector</div><div class="empty-state">Select a node to edit it. Shift-click another node while one is selected to create a connection.</div>`;
+    return;
+  }
+  const params = Object.entries(node.params || {});
+  inspector.innerHTML = `
+    <div class="panel-title">Inspector</div>
+    <div class="field"><label>Label</label><input id="node-label-input" value="${escapeAttr(node.label)}" /></div>
+    <div class="field"><label>Type</label><input value="${escapeAttr(node.type)}" disabled /></div>
+    ${params.map(([key, value]) => `
+      <div class="field">
+        <label>${escapeHtml(key)}</label>
+        <textarea data-param="${escapeAttr(key)}">${escapeHtml(String(value))}</textarea>
+      </div>
+    `).join("")}
+    <div class="inspector-actions">
+      <button class="secondary-button" id="add-param">Add Param</button>
+      <button class="danger-button" id="delete-node">Delete</button>
+    </div>
+  `;
+  document.querySelector("#node-label-input").addEventListener("input", (event) => updateSelected({ label: event.target.value }));
+  document.querySelectorAll("[data-param]").forEach((field) => {
+    field.addEventListener("input", (event) => updateParam(field.dataset.param, event.target.value));
+  });
+  document.querySelector("#add-param").addEventListener("click", () => {
+    const key = prompt("Parameter name");
+    if (!key?.trim()) return;
+    selectedNode().params[key.trim()] = "";
+    persistWorkspace();
+    render();
+  });
+  document.querySelector("#delete-node").addEventListener("click", deleteSelected);
+}
+
+function renderHistory() {
+  const history = document.querySelector("#history");
+  if (!history) return;
+  history.innerHTML = state.executions.slice(0, 6).map((execution) => `
+    <div class="history-item">
+      <span class="status ${escapeAttr(execution.status)}">${escapeHtml(execution.status)}</span>
+      <span>${new Date((execution.created_at || 0) * 1000).toLocaleString()}</span>
+    </div>
+  `).join("") || `<div class="history-empty">No runs yet.</div>`;
+}
+
+function edgePath(project, edge) {
+  const source = project.nodes.find((node) => node.id === edge.source);
+  const target = project.nodes.find((node) => node.id === edge.target);
+  if (!source || !target) return "";
+  const x1 = source.x + 210;
+  const y1 = source.y + 40;
+  const x2 = target.x;
+  const y2 = target.y + 40;
+  const mid = Math.max(60, Math.abs(x2 - x1) / 2);
+  return `<path class="edge-path" d="M ${x1} ${y1} C ${x1 + mid} ${y1}, ${x2 - mid} ${y2}, ${x2} ${y2}" />`;
+}
+
+function formatLogs() {
+  const lines = [...state.logs];
+  if (state.output) lines.push("", JSON.stringify(state.output, null, 2));
+  return escapeHtml(lines.join("\n") || "Run a workflow to see logs here.");
+}
+
+function nodeRunClass(node) {
+  return state.nodeStatus[node.id] || state.nodeStatus[node.type] || "";
+}
+
+function iconFor(category = "") {
+  if (category === "Trigger") return "START";
+  if (category === "AI") return "AI";
+  if (category === "Logic") return "IF";
+  return "STEP";
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  }[char]));
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/`/g, "&#096;");
+}
+
+window.addEventListener("pointermove", onPointerMove);
+window.addEventListener("pointerup", onPointerUp);
+init();

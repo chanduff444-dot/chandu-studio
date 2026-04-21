@@ -1,0 +1,11 @@
+{
+  "files": {
+    "main.css": "./static/css/chandu-studio.css",
+    "main.js": "./static/js/chandu-studio.js",
+    "index.html": "./index.html"
+  },
+  "entrypoints": [
+    "static/css/chandu-studio.css",
+    "static/js/chandu-studio.js"
+  ]
+}

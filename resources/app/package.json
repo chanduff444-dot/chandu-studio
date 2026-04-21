@@ -1,0 +1,7 @@
+{
+  "name": "chandu-studio",
+  "version": "1.0.0",
+  "description": "Chandu Studio - Local automation workflow builder",
+  "author": "Chandu",
+  "main": "main.js"
+}
