@@ -1,25 +1,25 @@
 :root {
   color-scheme: dark;
-  --bg-base: #0a0a0a;
-  --bg-canvas: #080808;
+  --bg-base: #090909;
+  --bg-canvas: #0b0b0b;
   --bg-surface: #111111;
-  --bg-elevated: #1a1a1a;
-  --bg-code: #0d0d0d;
-  --border-subtle: #2a2a2a;
-  --gold-primary: #ffd700;
+  --bg-elevated: #171717;
+  --bg-code: #0e0e0e;
+  --border-subtle: #2b2b2b;
+  --gold-primary: #e7c24a;
   --gold-deep: #b8860b;
-  --gold-soft: #f5c842;
-  --gold-muted: #a07820;
-  --gold-glow: rgba(255, 215, 0, 0.25);
-  --gold-glass: rgba(255, 215, 0, 0.05);
-  --text-primary: #ffffff;
-  --text-secondary: #aaaaaa;
-  --text-muted: #555555;
+  --gold-soft: #f0cf70;
+  --gold-muted: #94722a;
+  --gold-glow: rgba(231, 194, 74, 0.16);
+  --gold-glass: rgba(231, 194, 74, 0.045);
+  --text-primary: #f4f4f4;
+  --text-secondary: #b5b5b5;
+  --text-muted: #777777;
   --success: #4caf50;
   --error: #ff4444;
   --warning: #ffa500;
-  --shadow-gold: 0 0 20px rgba(255, 215, 0, 0.3);
-  --shadow-node: 0 4px 24px rgba(0, 0, 0, 0.6);
+  --shadow-gold: 0 0 16px rgba(231, 194, 74, 0.18);
+  --shadow-node: 0 8px 22px rgba(0, 0, 0, 0.48);
 }
 
 * {
@@ -35,8 +35,8 @@ body,
 
 body {
   background:
-    linear-gradient(rgba(255, 255, 255, 0.015) 50%, transparent 50%) 0 0 / 100% 4px,
-    radial-gradient(circle at 20% 0%, rgba(255, 215, 0, 0.08), transparent 34%),
+    linear-gradient(rgba(255, 255, 255, 0.01) 50%, transparent 50%) 0 0 / 100% 4px,
+    radial-gradient(circle at 20% 0%, rgba(231, 194, 74, 0.035), transparent 36%),
     var(--bg-base);
   color: var(--text-primary);
   font-family: Inter, Geist, Segoe UI, system-ui, sans-serif;
@@ -57,7 +57,7 @@ button {
 }
 
 button:hover {
-  transform: translateY(-1px);
+  transform: none;
 }
 
 button:focus-visible,
@@ -83,20 +83,20 @@ textarea:focus-visible {
 
 .studio {
   display: grid;
-  grid-template-columns: 292px 1fr 340px;
-  grid-template-rows: 58px 1fr 188px;
+  grid-template-columns: 300px 1fr 360px;
+  grid-template-rows: 68px 1fr 198px;
   height: 100%;
 }
 
 .topbar {
   align-items: center;
-  background: rgba(10, 10, 10, 0.92);
-  border-bottom: 1px solid rgba(255, 215, 0, 0.35);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  background: rgba(12, 12, 12, 0.98);
+  border-bottom: 1px solid rgba(231, 194, 74, 0.24);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.42);
   display: flex;
   gap: 10px;
   grid-column: 1 / 4;
-  padding: 0 14px;
+  padding: 0 16px;
 }
 
 .brand {
@@ -105,14 +105,15 @@ textarea:focus-visible {
   display: flex;
   font-weight: 800;
   gap: 10px;
-  margin-right: 10px;
+  margin-right: 8px;
+  min-width: 156px;
 }
 
 .brand-mark {
   background: #050505;
-  border: 1px solid rgba(255, 215, 0, 0.55);
+  border: 1px solid rgba(231, 194, 74, 0.45);
   border-radius: 8px;
-  box-shadow: var(--shadow-gold);
+  box-shadow: 0 0 0 1px rgba(231, 194, 74, 0.05);
   color: var(--gold-primary);
   display: grid;
   font-weight: 900;
@@ -121,11 +122,24 @@ textarea:focus-visible {
   width: 32px;
 }
 
+.workspace-tabs {
+  display: grid;
+  gap: 5px;
+  min-width: 220px;
+}
+
 .project-tabs {
   display: flex;
   gap: 8px;
   min-width: 0;
   overflow: auto;
+}
+
+.workspace-meta {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  padding-left: 2px;
 }
 
 .tab,
@@ -138,26 +152,26 @@ textarea:focus-visible {
   display: inline-flex;
   gap: 8px;
   justify-content: center;
-  min-height: 36px;
-  padding: 0 12px;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 0 11px;
   white-space: nowrap;
 }
 
 .tab {
-  background: rgba(255, 215, 0, 0.04);
-  border: 1px solid rgba(255, 215, 0, 0.22);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(231, 194, 74, 0.16);
 }
 
 .tab.active {
-  background: linear-gradient(135deg, rgba(255, 215, 0, 0.22), rgba(184, 134, 11, 0.18));
+  background: rgba(231, 194, 74, 0.12);
   border-color: var(--gold-primary);
-  box-shadow: var(--shadow-gold);
   color: var(--text-primary);
 }
 
 .icon-button {
   background: #0d0d0d;
-  border: 1px solid rgba(255, 215, 0, 0.45);
+  border: 1px solid rgba(231, 194, 74, 0.34);
   color: var(--gold-primary);
   min-width: 36px;
   padding: 0;
@@ -165,38 +179,51 @@ textarea:focus-visible {
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 10px;
   margin-left: auto;
-  max-height: 50px;
+  max-height: 58px;
   overflow: auto;
-  padding: 4px 0;
+  padding: 6px 0;
+}
+
+.toolbar-group {
+  align-items: center;
+  border-left: 1px solid rgba(231, 194, 74, 0.12);
+  display: flex;
+  gap: 6px;
+  padding-left: 10px;
+}
+
+.toolbar-group:first-child {
+  border-left: 0;
+  padding-left: 0;
 }
 
 .primary-button {
   background: var(--gold-primary);
   border: 1px solid var(--gold-primary);
-  box-shadow: 0 0 18px rgba(255, 215, 0, 0.25);
+  box-shadow: none;
   color: #050505;
   font-weight: 800;
 }
 
 .primary-button:hover {
   background: var(--gold-soft);
-  box-shadow: var(--shadow-gold);
+  box-shadow: 0 0 0 3px rgba(231, 194, 74, 0.1);
 }
 
 .secondary-button {
   background: #0d0d0d;
-  border: 1px solid rgba(255, 215, 0, 0.36);
+  border: 1px solid rgba(231, 194, 74, 0.24);
   color: var(--gold-soft);
 }
 
 .secondary-button:hover,
 .icon-button:hover {
-  background: rgba(255, 215, 0, 0.12);
+  background: rgba(231, 194, 74, 0.08);
   border-color: var(--gold-primary);
-  box-shadow: 0 0 16px rgba(255, 215, 0, 0.18);
+  box-shadow: none;
   color: var(--text-primary);
 }
 
@@ -211,32 +238,36 @@ textarea:focus-visible {
   padding: 0 12px;
 }
 
+.compact-danger {
+  min-height: 32px;
+}
+
 .palette {
-  background: rgba(13, 13, 13, 0.96);
-  border-right: 1px solid rgba(255, 215, 0, 0.26);
-  box-shadow: inset -1px 0 0 rgba(255, 215, 0, 0.08);
+  background: #0d0d0d;
+  border-right: 1px solid rgba(231, 194, 74, 0.16);
+  box-shadow: inset -1px 0 0 rgba(231, 194, 74, 0.04);
   grid-row: 2 / 4;
   overflow: auto;
-  padding: 16px;
+  padding: 14px;
 }
 
 .panel-title {
-  border-bottom: 1px solid rgba(255, 215, 0, 0.24);
+  border-bottom: 1px solid rgba(231, 194, 74, 0.18);
   color: var(--gold-muted);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.12em;
-  margin: 4px 0 14px;
-  padding-bottom: 9px;
+  margin: 2px 0 12px;
+  padding-bottom: 8px;
   text-transform: uppercase;
 }
 
 .search {
   background: var(--bg-elevated);
-  border: 1px solid rgba(255, 215, 0, 0.22);
+  border: 1px solid rgba(231, 194, 74, 0.18);
   border-radius: 8px;
   color: var(--text-primary);
-  height: 40px;
+  height: 36px;
   margin-bottom: 12px;
   padding: 0 11px;
   width: 100%;
@@ -252,53 +283,39 @@ textarea::placeholder {
 .field textarea:focus,
 .chat textarea:focus {
   border-color: var(--gold-primary);
-  box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.1);
+  box-shadow: 0 0 0 3px rgba(231, 194, 74, 0.08);
 }
 
 .node-card {
-  background: linear-gradient(180deg, rgba(255, 215, 0, 0.055), rgba(255, 215, 0, 0.025)), var(--bg-elevated);
-  border: 1px solid rgba(255, 215, 0, 0.3);
+  background: #151515;
+  border: 1px solid rgba(231, 194, 74, 0.16);
   border-radius: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   overflow: hidden;
-  padding: 11px;
+  padding: 10px;
   position: relative;
   text-align: left;
   width: 100%;
 }
 
-.node-card::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.18), transparent);
-  content: "";
-  height: 100%;
-  left: -120%;
-  position: absolute;
-  top: 0;
-  transition: left 420ms ease;
-  width: 80%;
-}
-
 .node-card:hover {
   border-color: var(--gold-primary);
-  box-shadow: 0 0 18px rgba(255, 215, 0, 0.2);
-}
-
-.node-card:hover::after {
-  left: 140%;
+  box-shadow: 0 0 0 2px rgba(231, 194, 74, 0.06);
 }
 
 .node-card-title {
   align-items: center;
   color: var(--text-primary);
   display: flex;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 750;
   gap: 8px;
 }
 
 .node-icon {
-  background: rgba(255, 215, 0, 0.12);
-  border: 1px solid rgba(255, 215, 0, 0.45);
-  border-radius: 999px;
+  background: rgba(231, 194, 74, 0.1);
+  border: 1px solid rgba(231, 194, 74, 0.28);
+  border-radius: 6px;
   color: var(--gold-primary);
   flex: 0 0 auto;
   font-size: 10px;
@@ -309,14 +326,14 @@ textarea::placeholder {
 .node-card-category {
   color: var(--gold-muted);
   font-size: 12px;
-  margin-top: 6px;
+  margin-top: 5px;
 }
 
 .node-card-desc {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.35;
-  margin-top: 6px;
+  margin-top: 5px;
 }
 
 .canvas-shell {
@@ -327,22 +344,12 @@ textarea::placeholder {
 .canvas {
   background-color: var(--bg-canvas);
   background-image:
-    radial-gradient(circle, #1e1e1e 1px, transparent 1px),
-    radial-gradient(circle at 80% 20%, rgba(255, 215, 0, 0.08), transparent 28%);
+    radial-gradient(circle, #202020 1px, transparent 1px),
+    radial-gradient(circle at 80% 20%, rgba(231, 194, 74, 0.025), transparent 30%);
   background-size: 26px 26px, 100% 100%;
   height: 100%;
   overflow: hidden;
   position: relative;
-}
-
-.canvas::after {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.018) 50%, transparent 50%);
-  background-size: 100% 5px;
-  content: "";
-  inset: 0;
-  opacity: 0.6;
-  pointer-events: none;
-  position: absolute;
 }
 
 .edges {
@@ -355,34 +362,34 @@ textarea::placeholder {
 
 .edge-path {
   fill: none;
-  filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.35));
+  filter: drop-shadow(0 0 3px rgba(231, 194, 74, 0.2));
   stroke: var(--gold-primary);
   stroke-linecap: round;
-  stroke-width: 2.5;
+  stroke-width: 2;
 }
 
 .workflow-node {
-  background: linear-gradient(180deg, rgba(255, 215, 0, 0.045), rgba(255, 215, 0, 0.015)), #141414;
-  border: 1px solid rgba(255, 215, 0, 0.3);
-  border-left: 4px solid var(--gold-primary);
-  border-radius: 12px;
+  background: #141414;
+  border: 1px solid rgba(231, 194, 74, 0.22);
+  border-left: 3px solid var(--gold-primary);
+  border-radius: 9px;
   box-shadow: var(--shadow-node);
-  min-height: 84px;
-  padding: 13px;
+  min-height: 78px;
+  padding: 12px;
   position: absolute;
   user-select: none;
-  width: 220px;
+  width: 216px;
   z-index: 1;
 }
 
 .workflow-node:hover {
   border-color: var(--gold-primary);
-  box-shadow: var(--shadow-node), 0 0 18px rgba(255, 215, 0, 0.2);
+  box-shadow: var(--shadow-node), 0 0 0 2px rgba(231, 194, 74, 0.08);
 }
 
 .workflow-node.selected {
   border-color: var(--gold-primary);
-  box-shadow: var(--shadow-node), var(--shadow-gold);
+  box-shadow: var(--shadow-node), 0 0 0 2px rgba(231, 194, 74, 0.18);
 }
 
 .workflow-node.running {
@@ -394,7 +401,7 @@ textarea::placeholder {
   animation: pulseGold 1.2s infinite;
   background: var(--gold-primary);
   border-radius: 999px;
-  box-shadow: 0 0 14px rgba(255, 215, 0, 0.8);
+  box-shadow: 0 0 12px rgba(231, 194, 74, 0.68);
   content: "";
   height: 8px;
   position: absolute;
@@ -417,25 +424,26 @@ textarea::placeholder {
   align-items: center;
   color: var(--text-primary);
   display: flex;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 760;
   gap: 8px;
 }
 
 .node-type {
   color: var(--text-secondary);
   font-size: 12px;
-  margin-top: 5px;
+  margin-top: 4px;
 }
 
 .ports {
   display: flex;
   justify-content: space-between;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .port {
   background: #080808;
-  border: 1px solid rgba(255, 215, 0, 0.55);
+  border: 1px solid rgba(231, 194, 74, 0.36);
   border-radius: 999px;
   color: var(--gold-muted);
   font-size: 11px;
@@ -443,17 +451,17 @@ textarea::placeholder {
 }
 
 .inspector {
-  background: rgba(17, 17, 17, 0.96);
-  border-left: 1px solid rgba(255, 215, 0, 0.28);
+  background: #111111;
+  border-left: 1px solid rgba(231, 194, 74, 0.16);
   grid-column: 3;
   grid-row: 2 / 3;
   overflow: auto;
-  padding: 16px;
+  padding: 14px;
 }
 
 .empty-state {
   background: var(--gold-glass);
-  border: 1px dashed rgba(255, 215, 0, 0.28);
+  border: 1px dashed rgba(231, 194, 74, 0.22);
   border-radius: 8px;
   color: var(--text-secondary);
   line-height: 1.45;
@@ -477,46 +485,46 @@ textarea::placeholder {
 .field input,
 .field textarea {
   background: var(--bg-elevated);
-  border: 1px solid rgba(255, 215, 0, 0.22);
+  border: 1px solid rgba(231, 194, 74, 0.18);
   border-radius: 8px;
   color: var(--text-primary);
-  min-height: 38px;
-  padding: 9px;
+  min-height: 36px;
+  padding: 8px;
   width: 100%;
 }
 
 .field textarea {
   font-family: "JetBrains Mono", Consolas, monospace;
-  min-height: 84px;
+  min-height: 78px;
   resize: vertical;
 }
 
 .bottom-panel {
-  background: rgba(10, 10, 10, 0.96);
-  border-top: 1px solid rgba(255, 215, 0, 0.28);
+  background: #0c0c0c;
+  border-top: 1px solid rgba(231, 194, 74, 0.16);
   display: grid;
-  gap: 12px;
+  gap: 10px;
   grid-column: 2 / 4;
   grid-template-columns: 1fr 260px 360px;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
 }
 
 .logs,
 .history,
 .chat {
-  background: rgba(255, 215, 0, 0.035);
-  border: 1px solid rgba(255, 215, 0, 0.24);
+  background: #111111;
+  border: 1px solid rgba(231, 194, 74, 0.14);
   border-radius: 8px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.26);
   overflow: hidden;
 }
 
 .logs-body {
-  color: var(--gold-soft);
+  color: #d8c384;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
-  height: 132px;
+  height: 140px;
   overflow: auto;
   padding: 10px;
   white-space: pre-wrap;
@@ -526,7 +534,7 @@ textarea::placeholder {
   color: var(--text-secondary);
   display: grid;
   gap: 8px;
-  height: 132px;
+  height: 140px;
   overflow: auto;
   padding: 10px;
 }
@@ -547,7 +555,7 @@ textarea::placeholder {
 .status {
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   padding: 2px 7px;
   text-transform: uppercase;
 }
@@ -570,11 +578,11 @@ textarea::placeholder {
 
 .chat textarea {
   background: var(--bg-code);
-  border: 1px solid rgba(255, 215, 0, 0.24);
+  border: 1px solid rgba(231, 194, 74, 0.16);
   border-radius: 8px;
   color: var(--text-primary);
-  min-height: 60px;
-  padding: 9px;
+  min-height: 62px;
+  padding: 8px;
   resize: none;
 }
 
@@ -587,12 +595,12 @@ textarea::placeholder {
 
 .section-head {
   align-items: center;
-  border-bottom: 1px solid rgba(255, 215, 0, 0.22);
+  border-bottom: 1px solid rgba(231, 194, 74, 0.14);
   color: var(--text-primary);
   display: flex;
   font-size: 13px;
-  font-weight: 800;
-  height: 36px;
+  font-weight: 760;
+  height: 34px;
   padding: 0 10px;
 }
 
@@ -616,7 +624,7 @@ textarea::placeholder {
 @media (max-width: 1100px) {
   .studio {
     grid-template-columns: 240px 1fr;
-    grid-template-rows: 58px 1fr 240px;
+    grid-template-rows: 72px 1fr 240px;
   }
 
   .inspector {
@@ -627,5 +635,15 @@ textarea::placeholder {
     grid-column: 2;
     grid-template-columns: 1fr;
     overflow: auto;
+  }
+}
+
+@media (max-width: 1400px) {
+  .studio {
+    grid-template-columns: 280px 1fr 330px;
+  }
+
+  .toolbar {
+    max-width: 760px;
   }
 }

@@ -399,25 +399,38 @@ function connectFromSelection(targetId) {
 }
 
 function render() {
+  const project = activeProject();
+  const projectCount = state.projects.length;
+  const nodeCount = project?.nodes?.length || 0;
+  const edgeCount = project?.edges?.length || 0;
   document.querySelector("#app").innerHTML = `
     <main class="studio">
       <header class="topbar">
         <div class="brand"><span class="brand-mark">CS</span><span>Chandu Studio</span></div>
-        <div class="project-tabs">
-          ${state.projects.map((project) => `<button class="tab ${project.id === state.activeProjectId ? "active" : ""}" data-project="${project.id}">${escapeHtml(project.name)}</button>`).join("")}
-          <button class="icon-button" id="new-project" title="New project">+</button>
+        <div class="workspace-tabs">
+          <div class="project-tabs">
+            ${state.projects.map((project) => `<button class="tab ${project.id === state.activeProjectId ? "active" : ""}" data-project="${project.id}">${escapeHtml(project.name)}</button>`).join("")}
+            <button class="icon-button" id="new-project" title="New project">+</button>
+          </div>
+          <div class="workspace-meta">${projectCount} project${projectCount === 1 ? "" : "s"} · ${nodeCount} nodes · ${edgeCount} edges</div>
         </div>
         <div class="toolbar">
-          <button class="primary-button" id="run">Run</button>
-          <button class="secondary-button" id="save">Save</button>
-          <button class="secondary-button" id="load">Load</button>
-          <button class="secondary-button" id="sample">Sample</button>
-          <button class="secondary-button" id="rename">Rename</button>
-          <button class="secondary-button" id="duplicate">Duplicate</button>
-          <button class="secondary-button" id="delete-project">Delete Project</button>
-          <button class="secondary-button" id="export">Export</button>
-          <button class="secondary-button" id="export-workspace">Export All</button>
-          <button class="secondary-button" id="import">Import</button>
+          <div class="toolbar-group">
+            <button class="primary-button" id="run">Run</button>
+            <button class="secondary-button" id="save">Save</button>
+          </div>
+          <div class="toolbar-group">
+            <button class="secondary-button" id="load">Load</button>
+            <button class="secondary-button" id="sample">Sample</button>
+            <button class="secondary-button" id="rename">Rename</button>
+            <button class="secondary-button" id="duplicate">Duplicate</button>
+          </div>
+          <div class="toolbar-group">
+            <button class="secondary-button" id="export">Export</button>
+            <button class="secondary-button" id="export-workspace">Export All</button>
+            <button class="secondary-button" id="import">Import</button>
+            <button class="danger-button compact-danger" id="delete-project">Delete</button>
+          </div>
           <input id="import-file" type="file" accept="application/json,.json" hidden />
         </div>
       </header>
