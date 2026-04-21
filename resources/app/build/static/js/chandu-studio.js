@@ -5,6 +5,7 @@ const state = {
   activeProjectId: null,
   catalog: [],
   selectedNodeId: null,
+  selectedNodeIds: [],
   nodeStatus: {},
   logs: [],
   output: null,
@@ -17,7 +18,22 @@ const state = {
     apiKey: "",
   },
   dragging: null,
+  panning: null,
+  panMoved: false,
+  suppressCanvasClick: false,
+  spacePanning: false,
+  viewport: { x: 0, y: 0, zoom: 1 },
+  showMinimap: true,
+  marquee: null,
+  clipboard: null,
 };
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 2.5;
+const ZOOM_STEP = 0.1;
+const NODE_WIDTH = 216;
+const NODE_HEIGHT = 90;
+const FIT_PADDING = 80;
 
 const defaultCatalog = [
   { id: "manual_trigger", name: "Manual Trigger", category: "Trigger", description: "Start a workflow manually.", params: { label: "Start" } },
@@ -45,6 +61,15 @@ function activeProject() {
 function selectedNode() {
   const project = activeProject();
   return project?.nodes.find((node) => node.id === state.selectedNodeId);
+}
+
+function selectedNodes() {
+  const project = activeProject();
+  if (!project) return [];
+  if (!state.selectedNodeIds.length && state.selectedNodeId) {
+    return project.nodes.filter((node) => node.id === state.selectedNodeId);
+  }
+  return project.nodes.filter((node) => state.selectedNodeIds.includes(node.id));
 }
 
 function api(path, options = {}) {
@@ -108,6 +133,7 @@ function init() {
   state.projects = cached?.projects?.length ? cached.projects : [createProject("Project 1")];
   state.activeProjectId = cached?.activeProjectId || state.projects[0].id;
   state.aiSettings = { ...state.aiSettings, ...(aiSettings || {}) };
+  state.selectedNodeIds = state.selectedNodeId ? [state.selectedNodeId] : [];
   render();
   loadCatalog();
   loadProjects();
@@ -135,6 +161,8 @@ async function loadProjects() {
     if (workspace.projects?.length) {
       state.projects = workspace.projects;
       state.activeProjectId = workspace.activeProjectId || workspace.projects[0].id;
+      state.selectedNodeId = activeProject()?.nodes?.[0]?.id || null;
+      state.selectedNodeIds = state.selectedNodeId ? [state.selectedNodeId] : [];
       render();
     }
   } catch {
@@ -177,6 +205,7 @@ function addNode(template) {
     project.edges.push({ id: uid("edge"), source: previous.id, target: node.id });
   }
   state.selectedNodeId = node.id;
+  state.selectedNodeIds = [node.id];
   persistWorkspace();
   render();
 }
@@ -186,27 +215,447 @@ function addSampleProject() {
   state.projects.push(project);
   state.activeProjectId = project.id;
   state.selectedNodeId = project.nodes[0].id;
+  state.selectedNodeIds = [project.nodes[0].id];
   persistWorkspace();
   render();
 }
 
 function updateSelected(patch) {
-  Object.assign(selectedNode(), patch);
+  const node = selectedNode();
+  if (!node) return;
+  Object.assign(node, patch);
   persistWorkspace();
   renderCanvas();
 }
 
 function updateParam(key, value) {
-  selectedNode().params[key] = value;
+  const node = selectedNode();
+  if (!node) return;
+  node.params[key] = value;
   persistWorkspace();
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function canvasPointToWorld(clientX, clientY) {
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return { x: 0, y: 0 };
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left - state.viewport.x) / state.viewport.zoom,
+    y: (clientY - rect.top - state.viewport.y) / state.viewport.zoom,
+  };
+}
+
+function setSelection(ids, primaryId = null) {
+  state.selectedNodeIds = ids;
+  state.selectedNodeId = primaryId || ids[0] || null;
+}
+
+function toggleSelection(id) {
+  if (state.selectedNodeIds.includes(id)) {
+    state.selectedNodeIds = state.selectedNodeIds.filter((item) => item !== id);
+    if (state.selectedNodeId === id) {
+      state.selectedNodeId = state.selectedNodeIds[0] || null;
+    }
+  } else {
+    state.selectedNodeIds = [...state.selectedNodeIds, id];
+    state.selectedNodeId = id;
+  }
+}
+
+function clearSelection() {
+  state.selectedNodeId = null;
+  state.selectedNodeIds = [];
+}
+
+function startMarquee(event) {
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  state.marquee = {
+    startClientX: event.clientX,
+    startClientY: event.clientY,
+    rectLeft: rect.left,
+    rectTop: rect.top,
+  };
+  updateMarquee(event);
+}
+
+function updateMarquee(event) {
+  if (!state.marquee) return;
+  const overlay = document.querySelector("#selection-rect");
+  if (!overlay) return;
+  const startX = state.marquee.startClientX - state.marquee.rectLeft;
+  const startY = state.marquee.startClientY - state.marquee.rectTop;
+  const currentX = event.clientX - state.marquee.rectLeft;
+  const currentY = event.clientY - state.marquee.rectTop;
+  const left = Math.min(startX, currentX);
+  const top = Math.min(startY, currentY);
+  const width = Math.abs(currentX - startX);
+  const height = Math.abs(currentY - startY);
+  overlay.style.left = `${left}px`;
+  overlay.style.top = `${top}px`;
+  overlay.style.width = `${width}px`;
+  overlay.style.height = `${height}px`;
+  overlay.classList.add("active");
+}
+
+function finishMarquee(event, additive) {
+  if (!state.marquee) return;
+  const overlay = document.querySelector("#selection-rect");
+  if (overlay) overlay.classList.remove("active");
+  const start = canvasPointToWorld(state.marquee.startClientX, state.marquee.startClientY);
+  const end = canvasPointToWorld(event.clientX, event.clientY);
+  const minX = Math.min(start.x, end.x);
+  const minY = Math.min(start.y, end.y);
+  const maxX = Math.max(start.x, end.x);
+  const maxY = Math.max(start.y, end.y);
+  const project = activeProject();
+  const hits = project.nodes.filter((node) => {
+    const nodeMinX = node.x;
+    const nodeMinY = node.y;
+    const nodeMaxX = node.x + NODE_WIDTH;
+    const nodeMaxY = node.y + NODE_HEIGHT;
+    return nodeMinX <= maxX && nodeMaxX >= minX && nodeMinY <= maxY && nodeMaxY >= minY;
+  }).map((node) => node.id);
+  if (additive) {
+    const merged = Array.from(new Set([...state.selectedNodeIds, ...hits]));
+    setSelection(merged, merged[0] || null);
+  } else {
+    setSelection(hits, hits[0] || null);
+  }
+  state.marquee = null;
+  render();
+}
+
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+function copySelection() {
+  const project = activeProject();
+  const ids = state.selectedNodeIds.length ? state.selectedNodeIds : (state.selectedNodeId ? [state.selectedNodeId] : []);
+  if (!project || !ids.length) return;
+  const nodes = project.nodes.filter((node) => ids.includes(node.id));
+  const edges = project.edges.filter((edge) => ids.includes(edge.source) && ids.includes(edge.target));
+  state.clipboard = {
+    nodes: JSON.parse(JSON.stringify(nodes)),
+    edges: JSON.parse(JSON.stringify(edges)),
+    offset: 0,
+  };
+}
+
+function pasteSelection() {
+  const project = activeProject();
+  if (!project || !state.clipboard?.nodes?.length) return;
+  state.clipboard.offset = (state.clipboard.offset || 0) + 24;
+  const offset = state.clipboard.offset;
+  const idMap = {};
+  const newNodes = state.clipboard.nodes.map((node) => {
+    const newId = uid(node.type || "node");
+    idMap[node.id] = newId;
+    return {
+      ...node,
+      id: newId,
+      x: node.x + offset,
+      y: node.y + offset,
+    };
+  });
+  const newEdges = state.clipboard.edges.map((edge) => ({
+    ...edge,
+    id: uid("edge"),
+    source: idMap[edge.source] || edge.source,
+    target: idMap[edge.target] || edge.target,
+  }));
+  project.nodes.push(...newNodes);
+  project.edges.push(...newEdges);
+  setSelection(newNodes.map((node) => node.id), newNodes[0]?.id || null);
+  persistWorkspace();
+  render();
+}
+
+function updateCanvasTransform() {
+  const canvas = document.querySelector("#canvas");
+  const viewport = document.querySelector("#canvas-viewport");
+  if (!canvas || !viewport) return;
+  const { x, y, zoom } = state.viewport;
+  viewport.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+  const gridSize = 26 * zoom;
+  canvas.style.backgroundSize = `${gridSize}px ${gridSize}px, 100% 100%`;
+  canvas.style.backgroundPosition = `${x}px ${y}px, 0 0`;
+  setCanvasLod(zoom);
+  updateZoomLabel();
+  updateMinimap();
+}
+
+function setCanvasLod(zoom) {
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  let lod = "default";
+  if (zoom < 0.4) lod = "far";
+  else if (zoom < 0.7) lod = "overview";
+  else if (zoom < 0.9) lod = "normal";
+  else if (zoom < 1.2) lod = "default";
+  else if (zoom < 2) lod = "close";
+  else lod = "zoomed";
+  canvas.dataset.lod = lod;
+}
+
+function nodePreview(node) {
+  const entries = Object.entries(node.params || {}).slice(0, 3);
+  if (!entries.length) return "No data";
+  return entries.map(([key, value]) => `${key}: ${String(value).slice(0, 24)}`).join(" · ");
+}
+
+function projectBounds(project) {
+  if (!project?.nodes?.length) {
+    return { minX: 0, minY: 0, maxX: NODE_WIDTH, maxY: NODE_HEIGHT };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  project.nodes.forEach((node) => {
+    minX = Math.min(minX, node.x);
+    minY = Math.min(minY, node.y);
+    maxX = Math.max(maxX, node.x + NODE_WIDTH);
+    maxY = Math.max(maxY, node.y + NODE_HEIGHT);
+  });
+  return { minX, minY, maxX, maxY };
+}
+
+function fitView() {
+  const canvas = document.querySelector("#canvas");
+  const project = activeProject();
+  if (!canvas || !project) return;
+  const rect = canvas.getBoundingClientRect();
+  const bounds = projectBounds(project);
+  const width = Math.max(1, bounds.maxX - bounds.minX + FIT_PADDING * 2);
+  const height = Math.max(1, bounds.maxY - bounds.minY + FIT_PADDING * 2);
+  const zoom = clamp(Math.min(rect.width / width, rect.height / height), MIN_ZOOM, MAX_ZOOM);
+  const centerX = bounds.minX + (bounds.maxX - bounds.minX) / 2;
+  const centerY = bounds.minY + (bounds.maxY - bounds.minY) / 2;
+  state.viewport = {
+    x: rect.width / 2 - centerX * zoom,
+    y: rect.height / 2 - centerY * zoom,
+    zoom,
+  };
+  updateCanvasTransform();
+}
+
+function focusSelected() {
+  const canvas = document.querySelector("#canvas");
+  const node = selectedNode();
+  if (!canvas || !node) return;
+  const rect = canvas.getBoundingClientRect();
+  const zoom = clamp(1.2, MIN_ZOOM, MAX_ZOOM);
+  const centerX = node.x + NODE_WIDTH / 2;
+  const centerY = node.y + NODE_HEIGHT / 2;
+  state.viewport = {
+    x: rect.width / 2 - centerX * zoom,
+    y: rect.height / 2 - centerY * zoom,
+    zoom,
+  };
+  updateCanvasTransform();
+}
+
+function updateZoomLabel() {
+  const label = document.querySelector("#zoom-label");
+  if (!label) return;
+  label.textContent = `${Math.round(state.viewport.zoom * 100)}%`;
+}
+
+function toggleMinimap() {
+  state.showMinimap = !state.showMinimap;
+  const minimap = document.querySelector("#minimap");
+  if (minimap) minimap.classList.toggle("hidden", !state.showMinimap);
+}
+
+function updateMinimap() {
+  const minimap = document.querySelector("#minimap");
+  const project = activeProject();
+  const canvas = document.querySelector("#canvas");
+  if (!minimap || !project || !canvas || !state.showMinimap) return;
+  const bounds = projectBounds(project);
+  const width = Math.max(1, bounds.maxX - bounds.minX);
+  const height = Math.max(1, bounds.maxY - bounds.minY);
+  const mapWidth = minimap.clientWidth;
+  const mapHeight = minimap.clientHeight;
+  if (!mapWidth || !mapHeight) return;
+  const scale = Math.min(mapWidth / width, mapHeight / height);
+  const offsetX = (mapWidth - width * scale) / 2 - bounds.minX * scale;
+  const offsetY = (mapHeight - height * scale) / 2 - bounds.minY * scale;
+
+  const rect = canvas.getBoundingClientRect();
+  const viewX = (-state.viewport.x) / state.viewport.zoom;
+  const viewY = (-state.viewport.y) / state.viewport.zoom;
+  const viewW = rect.width / state.viewport.zoom;
+  const viewH = rect.height / state.viewport.zoom;
+
+  const nodes = project.nodes.map((node) => {
+    const x = node.x * scale + offsetX;
+    const y = node.y * scale + offsetY;
+    const w = NODE_WIDTH * scale;
+    const h = NODE_HEIGHT * scale;
+    return `<rect class="minimap-node" x="${x}" y="${y}" width="${w}" height="${h}" />`;
+  }).join("");
+
+  const viewXScaled = viewX * scale + offsetX;
+  const viewYScaled = viewY * scale + offsetY;
+  const viewWScaled = viewW * scale;
+  const viewHScaled = viewH * scale;
+
+  minimap.innerHTML = `
+    <svg class="minimap-svg" width="${mapWidth}" height="${mapHeight}">
+      ${nodes}
+      <rect class="minimap-viewport" x="${viewXScaled}" y="${viewYScaled}" width="${viewWScaled}" height="${viewHScaled}" />
+    </svg>
+  `;
+}
+
+function zoomAt(clientX, clientY, nextZoom) {
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const { x, y, zoom } = state.viewport;
+  const worldX = (clientX - rect.left - x) / zoom;
+  const worldY = (clientY - rect.top - y) / zoom;
+  const clampedZoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+  const nextX = clientX - rect.left - worldX * clampedZoom;
+  const nextY = clientY - rect.top - worldY * clampedZoom;
+  state.viewport = { x: nextX, y: nextY, zoom: clampedZoom };
+  updateCanvasTransform();
+}
+
+function zoomBy(delta, clientX, clientY) {
+  zoomAt(clientX, clientY, state.viewport.zoom + delta);
+}
+
+function startPan(event) {
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  canvas.classList.add("panning-active");
+  state.panning = {
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: state.viewport.x,
+    originY: state.viewport.y,
+    pointerId: event.pointerId,
+  };
+  state.panMoved = false;
+  event.preventDefault();
+}
+
+function onCanvasPointerDown(event) {
+  if (event.button === 1 || (state.spacePanning && event.button === 0)) {
+    startPan(event);
+    return;
+  }
+  if (event.button === 0 && !state.spacePanning) {
+    const targetNode = event.target.closest(".workflow-node");
+    if (!targetNode) {
+      startMarquee(event);
+    }
+  }
+}
+
+function onCanvasWheel(event) {
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  event.preventDefault();
+  const zoomFactor = Math.exp(-event.deltaY * 0.0012);
+  zoomAt(event.clientX, event.clientY, state.viewport.zoom * zoomFactor);
+}
+
+function resetViewport() {
+  state.viewport = { x: 0, y: 0, zoom: 1 };
+  updateCanvasTransform();
+}
+
+function onKeyDown(event) {
+  if (isTypingTarget(event.target)) return;
+  if (event.code === "Space") {
+    if (!state.spacePanning) {
+      state.spacePanning = true;
+      document.body.classList.add("panning");
+    }
+    event.preventDefault();
+  }
+  if (event.ctrlKey && (event.key === "a" || event.key === "A")) {
+    const project = activeProject();
+    if (project) {
+      const ids = project.nodes.map((node) => node.id);
+      setSelection(ids, ids[0] || null);
+      render();
+    }
+    event.preventDefault();
+  }
+  if (event.ctrlKey && (event.key === "c" || event.key === "C")) {
+    copySelection();
+    event.preventDefault();
+  }
+  if (event.ctrlKey && (event.key === "v" || event.key === "V")) {
+    pasteSelection();
+    event.preventDefault();
+  }
+  if (event.ctrlKey && event.shiftKey && (event.key === "H" || event.key === "h")) {
+    fitView();
+    event.preventDefault();
+  }
+  if (event.ctrlKey && event.shiftKey && (event.key === "F" || event.key === "f")) {
+    focusSelected();
+    event.preventDefault();
+  }
+  if (event.key === "Delete" || event.key === "Backspace") {
+    deleteSelected();
+    event.preventDefault();
+  }
+  if (event.key === "Escape") {
+    clearSelection();
+    render();
+    event.preventDefault();
+  }
+  if (event.key === "/" || event.key === "Tab") {
+    const search = document.querySelector("#node-search");
+    if (search) {
+      search.focus();
+      search.select();
+    }
+    event.preventDefault();
+  }
+  if (event.key === "+" || event.key === "=") {
+    zoomBy(ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2);
+    event.preventDefault();
+  }
+  if (event.key === "-") {
+    zoomBy(-ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2);
+    event.preventDefault();
+  }
+  if (event.key === "0") {
+    resetViewport();
+    event.preventDefault();
+  }
+}
+
+function onKeyUp(event) {
+  if (event.code === "Space") {
+    state.spacePanning = false;
+    document.body.classList.remove("panning");
+  }
 }
 
 function deleteSelected() {
   const project = activeProject();
-  const id = state.selectedNodeId;
-  project.nodes = project.nodes.filter((node) => node.id !== id);
-  project.edges = project.edges.filter((edge) => edge.source !== id && edge.target !== id);
-  state.selectedNodeId = null;
+  const ids = state.selectedNodeIds.length ? state.selectedNodeIds : (state.selectedNodeId ? [state.selectedNodeId] : []);
+  if (!ids.length) return;
+  project.nodes = project.nodes.filter((node) => !ids.includes(node.id));
+  project.edges = project.edges.filter((edge) => !ids.includes(edge.source) && !ids.includes(edge.target));
+  clearSelection();
   persistWorkspace();
   render();
 }
@@ -255,6 +704,7 @@ async function loadWorkflow() {
       state.projects = [project];
       state.activeProjectId = project.id;
       state.selectedNodeId = project.nodes?.[0]?.id || null;
+      state.selectedNodeIds = state.selectedNodeId ? [state.selectedNodeId] : [];
       state.logs = ["Workflow loaded."];
       persistWorkspace();
     } else {
@@ -306,6 +756,7 @@ function importWorkflowFile(file) {
       });
       state.activeProjectId = payload.activeProjectId || importedProjects[0].id;
       state.selectedNodeId = activeProject()?.nodes?.[0]?.id || null;
+      state.selectedNodeIds = state.selectedNodeId ? [state.selectedNodeId] : [];
       state.logs = [`Imported ${importedProjects.length} project${importedProjects.length === 1 ? "" : "s"}.`];
       persistWorkspace();
       render();
@@ -341,6 +792,7 @@ function duplicateProject() {
   state.projects.push(project);
   state.activeProjectId = project.id;
   state.selectedNodeId = null;
+  state.selectedNodeIds = [];
   persistWorkspace();
   render();
 }
@@ -356,6 +808,7 @@ function deleteProject() {
   state.projects = state.projects.filter((item) => item.id !== project.id);
   state.activeProjectId = state.projects[0].id;
   state.selectedNodeId = null;
+  state.selectedNodeIds = [];
   persistWorkspace();
   render();
 }
@@ -390,30 +843,66 @@ function updateAiSetting(key, value) {
 }
 
 function startDrag(event, nodeId) {
+  if (event.button === 1 || state.spacePanning) return;
   const node = activeProject().nodes.find((item) => item.id === nodeId);
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const worldX = (event.clientX - rect.left - state.viewport.x) / state.viewport.zoom;
+  const worldY = (event.clientY - rect.top - state.viewport.y) / state.viewport.zoom;
   state.dragging = {
     nodeId,
-    offsetX: event.clientX - node.x,
-    offsetY: event.clientY - node.y,
+    offsetX: worldX - node.x,
+    offsetY: worldY - node.y,
   };
 }
 
 function onPointerMove(event) {
+  if (state.panning) {
+    const dx = event.clientX - state.panning.startX;
+    const dy = event.clientY - state.panning.startY;
+    state.viewport = {
+      ...state.viewport,
+      x: state.panning.originX + dx,
+      y: state.panning.originY + dy,
+    };
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) state.panMoved = true;
+    updateCanvasTransform();
+    return;
+  }
+  if (state.marquee) {
+    updateMarquee(event);
+    return;
+  }
   if (!state.dragging) return;
+  const canvas = document.querySelector("#canvas");
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const worldX = (event.clientX - rect.left - state.viewport.x) / state.viewport.zoom;
+  const worldY = (event.clientY - rect.top - state.viewport.y) / state.viewport.zoom;
   const node = activeProject().nodes.find((item) => item.id === state.dragging.nodeId);
-  node.x = Math.max(8, event.clientX - state.dragging.offsetX);
-  node.y = Math.max(8, event.clientY - state.dragging.offsetY - 54);
+  node.x = Math.max(8, worldX - state.dragging.offsetX);
+  node.y = Math.max(8, worldY - state.dragging.offsetY);
   renderCanvas();
 }
 
-function onPointerUp() {
+function onPointerUp(event) {
   if (state.dragging) persistWorkspace();
   state.dragging = null;
+  if (state.marquee) {
+    finishMarquee(event, event.shiftKey);
+  }
+  if (state.panning) {
+    const canvas = document.querySelector("#canvas");
+    if (canvas) canvas.classList.remove("panning-active");
+    state.panning = null;
+    state.suppressCanvasClick = state.panMoved;
+  }
 }
 
 function connectFromSelection(targetId) {
   const project = activeProject();
-  const sourceId = state.selectedNodeId;
+  const sourceId = state.selectedNodeId || state.selectedNodeIds[0];
   if (!sourceId || sourceId === targetId) return;
   const exists = project.edges.some((edge) => edge.source === sourceId && edge.target === targetId);
   if (!exists) project.edges.push({ id: uid("edge"), source: sourceId, target: targetId });
@@ -462,7 +951,18 @@ function render() {
         <input class="search" id="node-search" placeholder="Search nodes" />
         <div id="catalog"></div>
       </aside>
-      <section class="canvas-shell"><div class="canvas" id="canvas"></div></section>
+      <section class="canvas-shell">
+        <div class="canvas" id="canvas"></div>
+        <div class="canvas-controls">
+          <button class="canvas-button" id="zoom-out" title="Zoom out">-</button>
+          <button class="canvas-button" id="zoom-label" title="Zoom presets">100%</button>
+          <button class="canvas-button" id="zoom-in" title="Zoom in">+</button>
+          <button class="canvas-button" id="fit-view" title="Fit all">Fit</button>
+          <button class="canvas-button" id="focus-node" title="Focus selected">Focus</button>
+          <button class="canvas-button" id="toggle-minimap" title="Toggle minimap">Mini</button>
+        </div>
+        <div class="minimap ${state.showMinimap ? "" : "hidden"}" id="minimap"></div>
+      </section>
       <aside class="inspector" id="inspector"></aside>
       <section class="bottom-panel">
         <div class="logs">
@@ -547,6 +1047,17 @@ function bindShell() {
   document.querySelector("#ai-base-url").addEventListener("input", (event) => updateAiSetting("baseUrl", event.target.value));
   document.querySelector("#ai-api-key").addEventListener("input", (event) => updateAiSetting("apiKey", event.target.value));
   document.querySelector("#node-search").addEventListener("input", renderCatalog);
+  document.querySelector("#zoom-in").addEventListener("click", () => zoomBy(ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2));
+  document.querySelector("#zoom-out").addEventListener("click", () => zoomBy(-ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2));
+  document.querySelector("#zoom-label").addEventListener("click", () => {
+    const presets = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
+    const current = state.viewport.zoom;
+    const next = presets.find((value) => value > current) || presets[0];
+    zoomAt(window.innerWidth / 2, window.innerHeight / 2, next);
+  });
+  document.querySelector("#fit-view").addEventListener("click", fitView);
+  document.querySelector("#focus-node").addEventListener("click", focusSelected);
+  document.querySelector("#toggle-minimap").addEventListener("click", toggleMinimap);
 }
 
 function renderCatalog() {
@@ -572,38 +1083,61 @@ function renderCanvas() {
   if (!canvas || !project) return;
   const edges = project.edges.map((edge) => edgePath(project, edge)).join("");
   canvas.innerHTML = `
-    <svg class="edges">${edges}</svg>
-    ${project.nodes.map((node) => `
-      <div class="workflow-node ${node.id === state.selectedNodeId ? "selected" : ""} ${nodeRunClass(node)}" style="left:${node.x}px;top:${node.y}px" data-node="${node.id}">
-        <div class="node-label"><span class="node-icon">${iconFor(node.category)}</span>${escapeHtml(node.label)}</div>
-        <div class="node-type">${escapeHtml(node.category)} / ${escapeHtml(node.type)}</div>
-        <div class="ports"><span class="port">in</span><span class="port">out</span></div>
-      </div>
-    `).join("")}
+    <div class="canvas-viewport" id="canvas-viewport">
+      <svg class="edges">${edges}</svg>
+      ${project.nodes.map((node) => `
+        <div class="workflow-node ${state.selectedNodeIds.includes(node.id) ? "selected" : ""} ${nodeRunClass(node)}" style="left:${node.x}px;top:${node.y}px" data-node="${node.id}">
+          <div class="node-label"><span class="node-icon">${iconFor(node.category)}</span>${escapeHtml(node.label)}</div>
+          <div class="node-type">${escapeHtml(node.category)} / ${escapeHtml(node.type)}</div>
+          <div class="node-preview">${escapeHtml(nodePreview(node))}</div>
+          <div class="ports"><span class="port">in</span><span class="port">out</span></div>
+          <div class="port-labels"><span>Input</span><span>Output</span></div>
+        </div>
+      `).join("")}
+    </div>
+    <div class="selection-rect" id="selection-rect"></div>
   `;
   document.querySelectorAll("[data-node]").forEach((element) => {
     element.addEventListener("pointerdown", (event) => startDrag(event, element.dataset.node));
     element.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (state.selectedNodeId && state.selectedNodeId !== element.dataset.node && event.shiftKey) {
-        connectFromSelection(element.dataset.node);
-      } else {
-        state.selectedNodeId = element.dataset.node;
+      if (event.shiftKey) {
+        toggleSelection(element.dataset.node);
         render();
+        return;
       }
+      if (event.altKey && state.selectedNodeId && state.selectedNodeId !== element.dataset.node) {
+        connectFromSelection(element.dataset.node);
+        return;
+      }
+      setSelection([element.dataset.node], element.dataset.node);
+      render();
     });
   });
+  canvas.onpointerdown = onCanvasPointerDown;
+  canvas.onwheel = onCanvasWheel;
   canvas.addEventListener("click", () => {
-    state.selectedNodeId = null;
+    if (state.suppressCanvasClick) {
+      state.suppressCanvasClick = false;
+      return;
+    }
+    clearSelection();
     render();
   });
+  updateCanvasTransform();
+  updateMinimap();
 }
 
 function renderInspector() {
   const node = selectedNode();
   const inspector = document.querySelector("#inspector");
   if (!node) {
-    inspector.innerHTML = `<div class="panel-title">Inspector</div><div class="empty-state">Select a node to edit it. Shift-click another node while one is selected to create a connection.</div>`;
+    const count = state.selectedNodeIds.length;
+    if (count > 1) {
+      inspector.innerHTML = `<div class="panel-title">Inspector</div><div class="empty-state">${count} nodes selected. Use the toolbar or keyboard shortcuts to edit, copy, or delete.</div>`;
+      return;
+    }
+    inspector.innerHTML = `<div class="panel-title">Inspector</div><div class="empty-state">Select a node to edit it. Shift-click to multi-select, Alt-click to connect.</div>`;
     return;
   }
   const params = Object.entries(node.params || {});
@@ -656,7 +1190,7 @@ function edgePath(project, edge) {
   const x2 = target.x;
   const y2 = target.y + 40;
   const mid = Math.max(60, Math.abs(x2 - x1) / 2);
-  return `<path class="edge-path" d="M ${x1} ${y1} C ${x1 + mid} ${y1}, ${x2 - mid} ${y2}, ${x2} ${y2}" />`;
+  return `<path class="edge-path edge-flow" d="M ${x1} ${y1} C ${x1 + mid} ${y1}, ${x2 - mid} ${y2}, ${x2} ${y2}" />`;
 }
 
 function formatLogs() {
@@ -696,4 +1230,6 @@ function slug(value) {
 
 window.addEventListener("pointermove", onPointerMove);
 window.addEventListener("pointerup", onPointerUp);
+window.addEventListener("keydown", onKeyDown);
+window.addEventListener("keyup", onKeyUp);
 init();
