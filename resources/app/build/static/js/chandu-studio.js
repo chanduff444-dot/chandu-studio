@@ -10,12 +10,18 @@ const state = {
   output: null,
   executions: [],
   chatReply: "",
+  aiSettings: {
+    provider: "local",
+    model: "llama3.2",
+    baseUrl: "http://127.0.0.1:11434",
+    apiKey: "",
+  },
   dragging: null,
 };
 
 const defaultCatalog = [
   { id: "manual_trigger", name: "Manual Trigger", category: "Trigger", description: "Start a workflow manually.", params: { label: "Start" } },
-  { id: "llm_chat", name: "AI Chat", category: "AI", description: "Send a prompt to a local model.", params: { model: "ollama", prompt: "{{input}}" } },
+  { id: "llm_chat", name: "AI Chat", category: "AI", description: "Send a prompt to local Ollama or an online API.", params: { provider: "ollama", model: "llama3.2", base_url: "http://127.0.0.1:11434", api_key: "", prompt: "{{input}}" } },
   { id: "http_request", name: "HTTP Request", category: "Action", description: "Make an outbound API call.", params: { method: "GET", url: "https://httpbin.org/json", body: "" } },
   { id: "condition", name: "IF Condition", category: "Logic", description: "Continue only when true.", params: { condition: "true" } },
   { id: "switch", name: "Switch", category: "Logic", description: "Select a branch value.", params: { value: "input", cases: "default" } },
@@ -98,12 +104,18 @@ function createSampleProject() {
 
 function init() {
   const cached = JSON.parse(localStorage.getItem("chandu-studio-workspace") || "null");
+  const aiSettings = JSON.parse(localStorage.getItem("chandu-studio-ai-settings") || "null");
   state.projects = cached?.projects?.length ? cached.projects : [createProject("Project 1")];
   state.activeProjectId = cached?.activeProjectId || state.projects[0].id;
+  state.aiSettings = { ...state.aiSettings, ...(aiSettings || {}) };
   render();
   loadCatalog();
   loadProjects();
   loadExecutions();
+}
+
+function persistAiSettings() {
+  localStorage.setItem("chandu-studio-ai-settings", JSON.stringify(state.aiSettings));
 }
 
 async function loadCatalog() {
@@ -357,13 +369,24 @@ async function sendChat() {
   try {
     const result = await api("/chat", {
       method: "POST",
-      body: JSON.stringify({ message, llm: "local" }),
+      body: JSON.stringify({
+        message,
+        provider: state.aiSettings.provider,
+        model: state.aiSettings.model,
+        base_url: state.aiSettings.baseUrl,
+        api_key: state.aiSettings.apiKey,
+      }),
     });
     state.chatReply = result.result?.chat_response?.reply || "No reply returned.";
   } catch (error) {
     state.chatReply = `Chat failed: ${error.message}`;
   }
   render();
+}
+
+function updateAiSetting(key, value) {
+  state.aiSettings[key] = value;
+  persistAiSettings();
 }
 
 function startDrag(event, nodeId) {
@@ -453,6 +476,28 @@ function render() {
         <div class="chat">
           <div class="section-head">AI Chat</div>
           <div class="chat-body">
+            <div class="ai-settings">
+              <label>
+                Provider
+                <select id="ai-provider">
+                  <option value="local" ${state.aiSettings.provider === "local" ? "selected" : ""}>Local Placeholder</option>
+                  <option value="ollama" ${state.aiSettings.provider === "ollama" ? "selected" : ""}>Ollama</option>
+                  <option value="openai" ${state.aiSettings.provider === "openai" ? "selected" : ""}>OpenAI Compatible</option>
+                </select>
+              </label>
+              <label>
+                Model
+                <input id="ai-model" value="${escapeAttr(state.aiSettings.model)}" placeholder="llama3.2 or gpt-4o-mini" />
+              </label>
+              <label>
+                Base URL
+                <input id="ai-base-url" value="${escapeAttr(state.aiSettings.baseUrl)}" placeholder="http://127.0.0.1:11434" />
+              </label>
+              <label>
+                API Key
+                <input id="ai-api-key" type="password" value="${escapeAttr(state.aiSettings.apiKey)}" placeholder="Only for online APIs" />
+              </label>
+            </div>
             <textarea id="chat-input" placeholder="Ask about this workflow"></textarea>
             <button class="primary-button" id="send-chat">Send</button>
             <div class="chat-reply">${escapeHtml(state.chatReply)}</div>
@@ -497,6 +542,10 @@ function bindShell() {
   document.querySelector("#import").addEventListener("click", () => document.querySelector("#import-file").click());
   document.querySelector("#import-file").addEventListener("change", (event) => importWorkflowFile(event.target.files[0]));
   document.querySelector("#send-chat").addEventListener("click", sendChat);
+  document.querySelector("#ai-provider").addEventListener("change", (event) => updateAiSetting("provider", event.target.value));
+  document.querySelector("#ai-model").addEventListener("input", (event) => updateAiSetting("model", event.target.value));
+  document.querySelector("#ai-base-url").addEventListener("input", (event) => updateAiSetting("baseUrl", event.target.value));
+  document.querySelector("#ai-api-key").addEventListener("input", (event) => updateAiSetting("apiKey", event.target.value));
   document.querySelector("#node-search").addEventListener("input", renderCatalog);
 }
 

@@ -576,12 +576,46 @@ textarea::placeholder {
   padding: 10px;
 }
 
+.ai-settings {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.ai-settings label {
+  color: var(--gold-muted);
+  display: grid;
+  font-size: 10px;
+  font-weight: 800;
+  gap: 4px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ai-settings input,
+.ai-settings select {
+  background: var(--bg-code);
+  border: 1px solid rgba(231, 194, 74, 0.16);
+  border-radius: 7px;
+  color: var(--text-primary);
+  height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.ai-settings input:focus,
+.ai-settings select:focus {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 0 3px rgba(231, 194, 74, 0.08);
+  outline: 0;
+}
+
 .chat textarea {
   background: var(--bg-code);
   border: 1px solid rgba(231, 194, 74, 0.16);
   border-radius: 8px;
   color: var(--text-primary);
-  min-height: 62px;
+  min-height: 56px;
   padding: 8px;
   resize: none;
 }

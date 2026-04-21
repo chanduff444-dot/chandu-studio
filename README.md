@@ -122,6 +122,26 @@ GET    /download/workspace
 GET    /download/project/{project_id}
 ```
 
+## AI Chat Providers
+
+The AI Chat panel can run in three modes:
+
+- `Local Placeholder`: no setup, useful for testing the UI pipeline.
+- `Ollama`: use a local Ollama server, usually `http://127.0.0.1:11434`, with a model such as `llama3.2`.
+- `OpenAI Compatible`: use `https://api.openai.com/v1` or another compatible endpoint with an API key and model name.
+
+The `AI Chat` workflow node supports the same provider-style fields:
+
+```text
+provider
+model
+base_url
+api_key
+prompt
+```
+
+API keys are currently stored in browser local storage or node params. Treat this as development mode until encrypted credential storage is added.
+
 ## Feature Matrix
 
 | Area | Status |

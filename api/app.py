@@ -28,6 +28,10 @@ class WorkflowRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     llm: str = "local"
+    provider: str = "local"
+    model: str | None = None
+    base_url: str | None = None
+    api_key: str | None = None
 
 
 class ProjectsRequest(BaseModel):
@@ -73,8 +77,13 @@ NODE_CATALOG = [
         "id": "llm_chat",
         "name": "AI Chat",
         "category": "AI",
-        "description": "Send text to a local model or future LLM provider.",
-        "params": {"model": "ollama", "prompt": "{{input}}"},
+        "description": "Send text to local Ollama or an OpenAI-compatible API.",
+        "params": {
+            "provider": "ollama",
+            "model": "llama3.2",
+            "base_url": "http://127.0.0.1:11434",
+            "prompt": "{{input}}",
+        },
     },
     {
         "id": "http_request",
@@ -298,6 +307,53 @@ def _run_http(params: dict[str, Any], value: Any) -> dict[str, Any]:
         return {"status": response.status, "url": url, "body": payload}
 
 
+def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None) -> dict[str, Any]:
+    request = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST")
+    request.add_header("Content-Type", "application/json")
+    for key, value in (headers or {}).items():
+        if value:
+            request.add_header(key, value)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        raw = response.read().decode("utf-8", errors="replace")
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return {"text": raw}
+
+
+def _chat_with_provider(
+    message: str,
+    provider: str = "local",
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
+    provider = (provider or "local").lower()
+    if provider == "ollama":
+        resolved_model = model or "llama3.2"
+        root = (base_url or "http://127.0.0.1:11434").rstrip("/")
+        payload = {"model": resolved_model, "messages": [{"role": "user", "content": message}], "stream": False}
+        data = _post_json(f"{root}/api/chat", payload)
+        reply = data.get("message", {}).get("content") or data.get("response") or json.dumps(data)
+        return {"reply": reply, "provider": "ollama", "model": resolved_model}
+    if provider in {"openai", "openai-compatible", "compatible"}:
+        resolved_model = model or "gpt-4o-mini"
+        root = (base_url or "https://api.openai.com/v1").rstrip("/")
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        payload = {"model": resolved_model, "messages": [{"role": "user", "content": message}]}
+        data = _post_json(f"{root}/chat/completions", payload, headers)
+        reply = data.get("choices", [{}])[0].get("message", {}).get("content") or json.dumps(data)
+        return {"reply": reply, "provider": provider, "model": resolved_model}
+    return {
+        "reply": (
+            "Local placeholder mode is active. Choose Ollama or OpenAI-compatible "
+            f"settings to use a real model. You said: {message}"
+        ),
+        "provider": "local",
+        "model": model or "placeholder",
+    }
+
+
 def _run_step(agent: str, params: dict[str, Any], value: Any) -> tuple[Any, str]:
     if agent in {"manual_trigger", "webhook"}:
         return {"triggered": True, "input": value, "params": params}, "Trigger fired"
@@ -350,7 +406,14 @@ def _run_step(agent: str, params: dict[str, Any], value: Any) -> tuple[Any, str]
         return {"path": str(target), "written": True, "input": value}, "File written"
     if agent == "llm_chat":
         prompt = _render_template(str(params.get("prompt", "{{input}}")), value)
-        return {"reply": f"Local response placeholder for: {prompt[:240]}", "model": params.get("model", "local")}, "AI step completed"
+        result = _chat_with_provider(
+            prompt,
+            provider=str(params.get("provider", "local")),
+            model=str(params.get("model", "")) or None,
+            base_url=str(params.get("base_url", "")) or None,
+            api_key=str(params.get("api_key", "")) or None,
+        )
+        return result, "AI step completed"
     return {"input": value, "params": params}, "Step completed"
 
 
@@ -581,9 +644,11 @@ def executions() -> dict[str, Any]:
 
 @app.post("/chat")
 def chat(request: ChatRequest) -> dict[str, Any]:
-    reply = (
-        "I am running locally. The next missing n8n-style pieces are "
-        "real node integrations, credential storage, triggers, and execution history. "
-        f"You said: {request.message}"
+    result = _chat_with_provider(
+        request.message,
+        provider=request.provider or request.llm,
+        model=request.model,
+        base_url=request.base_url,
+        api_key=request.api_key,
     )
-    return {"result": {"chat_response": {"reply": reply}}}
+    return {"result": {"chat_response": result}}
