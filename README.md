@@ -13,6 +13,10 @@ Chandu Studio is a local-first automation workflow builder inspired by n8n. The 
 - Inspector for labels and parameters
 - Workflow save/load
 - Workflow JSON export
+- Full workspace JSON export
+- Workflow/project JSON import
+- Duplicate/delete project actions
+- Sample workflow generator
 - Execution logs and run history
 - Working local node execution for:
   - Manual Trigger
@@ -51,6 +55,25 @@ resources/app/build/index.html
 ```
 
 The installed desktop app starts the same backend automatically through `resources/app/main.js`.
+
+## Creating And Downloading Workflows
+
+1. Start Chandu Studio.
+2. Click `+` to create a blank project, or `Sample` to create a working example.
+3. Add nodes from the left palette.
+4. Select a node and edit parameters in the right inspector.
+5. Shift-click another node to connect the selected node to it.
+6. Click `Run` to execute the workflow locally.
+7. Click `Save` to persist the active workflow under `.chandu-studio/workflow.json`.
+8. Click `Export` to download the active project as a workflow JSON file.
+9. Click `Export All` to download the full workspace with every project.
+10. Click `Import` to load a previously exported workflow or workspace JSON.
+
+The `Write File` node can also create a real local output file. By default the sample workflow writes to:
+
+```text
+.chandu-studio/sample-output.json
+```
 
 ## Workflow Expressions
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,10 @@ class ChatRequest(BaseModel):
 class ProjectsRequest(BaseModel):
     projects: list[dict[str, Any]] = Field(default_factory=list)
     activeProjectId: str | None = None
+
+
+class ImportProjectRequest(BaseModel):
+    project: dict[str, Any]
 
 
 app = FastAPI(title="Chandu Studio Local API", version="1.0.0")
@@ -114,6 +119,16 @@ def _read_json(path: Path, fallback: Any) -> Any:
 def _write_json(path: Path, payload: Any) -> None:
     _ensure_data_dir()
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def _workspace_payload() -> dict[str, Any]:
+    return _read_json(PROJECTS_FILE, {"projects": [], "activeProjectId": None})
+
+
+def _download_response(filename: str, payload: Any) -> JSONResponse:
+    response = JSONResponse(payload)
+    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
 
 
 def _normalize_steps(workflow: Any) -> list[dict[str, Any]]:
@@ -293,7 +308,7 @@ def run_workflow(request: WorkflowRequest) -> dict[str, Any]:
 
 @app.get("/projects")
 def get_projects() -> dict[str, Any]:
-    return _read_json(PROJECTS_FILE, {"projects": [], "activeProjectId": None})
+    return _workspace_payload()
 
 
 @app.post("/projects")
@@ -301,6 +316,35 @@ def save_projects(request: ProjectsRequest) -> dict[str, Any]:
     payload = {"projects": request.projects, "activeProjectId": request.activeProjectId}
     _write_json(PROJECTS_FILE, payload)
     return {"ok": True, **payload}
+
+
+@app.post("/projects/import")
+def import_project(request: ImportProjectRequest) -> dict[str, Any]:
+    workspace = _workspace_payload()
+    projects = workspace.get("projects") or []
+    project = request.project
+    if not project.get("id"):
+        project["id"] = f"project_{uuid.uuid4().hex[:8]}"
+    projects = [item for item in projects if item.get("id") != project["id"]]
+    projects.append(project)
+    payload = {"projects": projects, "activeProjectId": project["id"]}
+    _write_json(PROJECTS_FILE, payload)
+    return {"ok": True, **payload}
+
+
+@app.get("/download/workspace")
+def download_workspace() -> JSONResponse:
+    return _download_response("chandu-studio-workspace.json", _workspace_payload())
+
+
+@app.get("/download/project/{project_id}")
+def download_project(project_id: str) -> JSONResponse:
+    workspace = _workspace_payload()
+    project = next((item for item in workspace.get("projects", []) if item.get("id") == project_id), None)
+    if project is None:
+        project = {"error": "Project not found", "projectId": project_id}
+    name = str(project.get("name", "project")).lower().replace(" ", "-")
+    return _download_response(f"{name}-workflow.json", project)
 
 
 @app.post("/save-workflow")

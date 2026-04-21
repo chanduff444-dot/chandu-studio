@@ -80,6 +80,8 @@ button {
 .project-tabs {
   display: flex;
   gap: 8px;
+  min-width: 0;
+  overflow: auto;
 }
 
 .tab,
@@ -115,8 +117,12 @@ button {
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
+  max-height: 48px;
+  overflow: auto;
+  padding: 4px 0;
 }
 
 .primary-button {

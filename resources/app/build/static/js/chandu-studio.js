@@ -47,6 +47,47 @@ function createProject(name) {
   return { id: uid("project"), name, nodes: [], edges: [] };
 }
 
+function createSampleProject() {
+  const project = createProject("Sample Automation");
+  project.nodes = [
+    {
+      id: uid("manual_trigger"),
+      type: "manual_trigger",
+      label: "Start",
+      category: "Trigger",
+      description: "Start a workflow manually.",
+      params: {},
+      x: 340,
+      y: 100,
+    },
+    {
+      id: uid("transform"),
+      type: "transform",
+      label: "Prepare Data",
+      category: "Logic",
+      description: "Pass the trigger payload forward.",
+      params: { expression: "input" },
+      x: 610,
+      y: 100,
+    },
+    {
+      id: uid("file_write"),
+      type: "file_write",
+      label: "Download Result File",
+      category: "Action",
+      description: "Save workflow output locally.",
+      params: { path: ".chandu-studio/sample-output.json" },
+      x: 880,
+      y: 100,
+    },
+  ];
+  project.edges = [
+    { id: uid("edge"), source: project.nodes[0].id, target: project.nodes[1].id },
+    { id: uid("edge"), source: project.nodes[1].id, target: project.nodes[2].id },
+  ];
+  return project;
+}
+
 function init() {
   const cached = JSON.parse(localStorage.getItem("chandu-studio-workspace") || "null");
   state.projects = cached?.projects?.length ? cached.projects : [createProject("Project 1")];
@@ -116,6 +157,15 @@ function addNode(template) {
     project.edges.push({ id: uid("edge"), source: previous.id, target: node.id });
   }
   state.selectedNodeId = node.id;
+  persistWorkspace();
+  render();
+}
+
+function addSampleProject() {
+  const project = createSampleProject();
+  state.projects.push(project);
+  state.activeProjectId = project.id;
+  state.selectedNodeId = project.nodes[0].id;
   persistWorkspace();
   render();
 }
@@ -198,14 +248,53 @@ async function loadWorkflow() {
 
 function exportWorkflow() {
   const project = activeProject();
-  const payload = JSON.stringify(project, null, 2);
-  const blob = new Blob([payload], { type: "application/json" });
+  downloadJson(project, `${slug(project.name)}-workflow.json`);
+}
+
+function exportWorkspace() {
+  downloadJson({ projects: state.projects, activeProjectId: state.activeProjectId }, "chandu-studio-workspace.json");
+}
+
+function downloadJson(payload, filename) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-workflow.json`;
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function importWorkflowFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const payload = JSON.parse(reader.result);
+      const importedProjects = payload.projects?.length ? payload.projects : [payload];
+      importedProjects.forEach((project) => {
+        project.id = project.id || uid("project");
+        project.name = project.name || `Imported ${state.projects.length + 1}`;
+        project.nodes = project.nodes || [];
+        project.edges = project.edges || [];
+        const existingIndex = state.projects.findIndex((item) => item.id === project.id);
+        if (existingIndex >= 0) {
+          state.projects[existingIndex] = project;
+        } else {
+          state.projects.push(project);
+        }
+      });
+      state.activeProjectId = payload.activeProjectId || importedProjects[0].id;
+      state.selectedNodeId = activeProject()?.nodes?.[0]?.id || null;
+      state.logs = [`Imported ${importedProjects.length} project${importedProjects.length === 1 ? "" : "s"}.`];
+      persistWorkspace();
+      render();
+    } catch (error) {
+      state.logs = [`Import failed: ${error.message}`];
+      render();
+    }
+  };
+  reader.readAsText(file);
 }
 
 function renameProject() {
@@ -213,6 +302,40 @@ function renameProject() {
   const name = prompt("Project name", project.name);
   if (!name?.trim()) return;
   project.name = name.trim();
+  persistWorkspace();
+  render();
+}
+
+function duplicateProject() {
+  const project = JSON.parse(JSON.stringify(activeProject()));
+  project.id = uid("project");
+  project.name = `${project.name} Copy`;
+  project.nodes = project.nodes.map((node) => ({ ...node, id: `${node.id}_copy` }));
+  const idMap = Object.fromEntries(activeProject().nodes.map((node, index) => [node.id, project.nodes[index].id]));
+  project.edges = project.edges.map((edge) => ({
+    ...edge,
+    id: uid("edge"),
+    source: idMap[edge.source] || edge.source,
+    target: idMap[edge.target] || edge.target,
+  }));
+  state.projects.push(project);
+  state.activeProjectId = project.id;
+  state.selectedNodeId = null;
+  persistWorkspace();
+  render();
+}
+
+function deleteProject() {
+  if (state.projects.length === 1) {
+    state.logs = ["Keep at least one project in the workspace."];
+    render();
+    return;
+  }
+  const project = activeProject();
+  if (!confirm(`Delete ${project.name}?`)) return;
+  state.projects = state.projects.filter((item) => item.id !== project.id);
+  state.activeProjectId = state.projects[0].id;
+  state.selectedNodeId = null;
   persistWorkspace();
   render();
 }
@@ -280,8 +403,14 @@ function render() {
           <button class="primary-button" id="run">Run</button>
           <button class="secondary-button" id="save">Save</button>
           <button class="secondary-button" id="load">Load</button>
+          <button class="secondary-button" id="sample">Sample</button>
           <button class="secondary-button" id="rename">Rename</button>
+          <button class="secondary-button" id="duplicate">Duplicate</button>
+          <button class="secondary-button" id="delete-project">Delete Project</button>
           <button class="secondary-button" id="export">Export</button>
+          <button class="secondary-button" id="export-workspace">Export All</button>
+          <button class="secondary-button" id="import">Import</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
         </div>
       </header>
       <aside class="palette">
@@ -338,8 +467,14 @@ function bindShell() {
   document.querySelector("#run").addEventListener("click", runWorkflow);
   document.querySelector("#save").addEventListener("click", saveWorkflow);
   document.querySelector("#load").addEventListener("click", loadWorkflow);
+  document.querySelector("#sample").addEventListener("click", addSampleProject);
   document.querySelector("#rename").addEventListener("click", renameProject);
+  document.querySelector("#duplicate").addEventListener("click", duplicateProject);
+  document.querySelector("#delete-project").addEventListener("click", deleteProject);
   document.querySelector("#export").addEventListener("click", exportWorkflow);
+  document.querySelector("#export-workspace").addEventListener("click", exportWorkspace);
+  document.querySelector("#import").addEventListener("click", () => document.querySelector("#import-file").click());
+  document.querySelector("#import-file").addEventListener("change", (event) => importWorkflowFile(event.target.files[0]));
   document.querySelector("#send-chat").addEventListener("click", sendChat);
   document.querySelector("#node-search").addEventListener("input", renderCatalog);
 }
@@ -483,6 +618,10 @@ function escapeHtml(value) {
 
 function escapeAttr(value) {
   return escapeHtml(value).replace(/`/g, "&#096;");
+}
+
+function slug(value) {
+  return String(value || "workflow").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "workflow";
 }
 
 window.addEventListener("pointermove", onPointerMove);
