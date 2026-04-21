@@ -8,9 +8,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 
@@ -37,6 +37,10 @@ class ProjectsRequest(BaseModel):
 
 class ImportProjectRequest(BaseModel):
     project: dict[str, Any]
+
+
+class WorkflowUpsertRequest(BaseModel):
+    workflow: dict[str, Any]
 
 
 app = FastAPI(title="Chandu Studio Local API", version="1.0.0")
@@ -94,6 +98,62 @@ NODE_CATALOG = [
         "params": {"condition": "true"},
     },
     {
+        "id": "switch",
+        "name": "Switch",
+        "category": "Logic",
+        "description": "Evaluate a value and pass it forward with the selected branch.",
+        "params": {"value": "input", "cases": "default"},
+    },
+    {
+        "id": "noop",
+        "name": "No Operation",
+        "category": "Logic",
+        "description": "Pass data through without changing it.",
+        "params": {},
+    },
+    {
+        "id": "stop_error",
+        "name": "Stop And Error",
+        "category": "Logic",
+        "description": "Stop the workflow with a custom error message.",
+        "params": {"message": "Workflow stopped"},
+    },
+    {
+        "id": "set_data",
+        "name": "Set Data",
+        "category": "Transform",
+        "description": "Set or overwrite one field on the current JSON object.",
+        "params": {"field": "value", "value": "hello"},
+    },
+    {
+        "id": "filter_items",
+        "name": "Filter Items",
+        "category": "Transform",
+        "description": "Keep list items matching a safe expression.",
+        "params": {"condition": "true"},
+    },
+    {
+        "id": "sort_items",
+        "name": "Sort Items",
+        "category": "Transform",
+        "description": "Sort a list of JSON objects by field.",
+        "params": {"field": "id", "reverse": "false"},
+    },
+    {
+        "id": "limit_items",
+        "name": "Limit Items",
+        "category": "Transform",
+        "description": "Keep only the first N list items.",
+        "params": {"count": "10"},
+    },
+    {
+        "id": "code",
+        "name": "Code",
+        "category": "Transform",
+        "description": "Run a small safe Python expression against input.",
+        "params": {"expression": "input"},
+    },
+    {
         "id": "file_write",
         "name": "Write File",
         "category": "Action",
@@ -123,6 +183,10 @@ def _write_json(path: Path, payload: Any) -> None:
 
 def _workspace_payload() -> dict[str, Any]:
     return _read_json(PROJECTS_FILE, {"projects": [], "activeProjectId": None})
+
+
+def _save_workspace(payload: dict[str, Any]) -> None:
+    _write_json(PROJECTS_FILE, payload)
 
 
 def _download_response(filename: str, payload: Any) -> JSONResponse:
@@ -184,6 +248,36 @@ def _safe_eval(expression: str, value: Any) -> Any:
     return eval(expression, {"__builtins__": {}}, allowed_names)
 
 
+def _coerce_scalar(value: str, input_value: Any) -> Any:
+    text = str(value)
+    if text == "input":
+        return input_value
+    if text.lower() == "true":
+        return True
+    if text.lower() == "false":
+        return False
+    if text.lower() == "null":
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def _map_items(value: Any, fn: Any) -> Any:
+    if isinstance(value, list):
+        return [fn(item) for item in value]
+    return fn(value)
+
+
+def _workflow_by_id(workflow_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    workspace = _workspace_payload()
+    workflow = next((item for item in workspace.get("projects", []) if item.get("id") == workflow_id), None)
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return workspace, workflow
+
+
 def _render_template(template: str, value: Any) -> str:
     text = str(template)
     return text.replace("{{input}}", json.dumps(value, ensure_ascii=False))
@@ -212,8 +306,41 @@ def _run_step(agent: str, params: dict[str, Any], value: Any) -> tuple[Any, str]
     if agent == "condition":
         passed = bool(_safe_eval(str(params.get("condition", "true")), value))
         return {"passed": passed, "input": value}, "Condition passed" if passed else "Condition stopped"
+    if agent == "switch":
+        selected = _safe_eval(str(params.get("value", "input")), value)
+        cases = [case.strip() for case in str(params.get("cases", "default")).split(",") if case.strip()]
+        branch = str(selected) if str(selected) in cases else "default"
+        return {"branch": branch, "value": selected, "input": value}, f"Switch selected {branch}"
+    if agent == "noop":
+        return value, "Data passed through"
+    if agent == "stop_error":
+        raise RuntimeError(str(params.get("message", "Workflow stopped")))
     if agent == "http_request":
         return _run_http(params, value), "HTTP request completed"
+    if agent == "set_data":
+        field = str(params.get("field", "value"))
+        new_value = _coerce_scalar(str(params.get("value", "")), value)
+
+        def set_field(item: Any) -> Any:
+            if isinstance(item, dict):
+                return {**item, field: new_value}
+            return {field: new_value, "input": item}
+
+        return _map_items(value, set_field), f"Set field {field}"
+    if agent == "filter_items":
+        items = value if isinstance(value, list) else [value]
+        condition = str(params.get("condition", "true"))
+        return [item for item in items if bool(_safe_eval(condition, item))], "Items filtered"
+    if agent == "sort_items":
+        items = value if isinstance(value, list) else [value]
+        field = str(params.get("field", "id"))
+        reverse = str(params.get("reverse", "false")).lower() == "true"
+        return sorted(items, key=lambda item: item.get(field) if isinstance(item, dict) else item, reverse=reverse), "Items sorted"
+    if agent == "limit_items":
+        items = value if isinstance(value, list) else [value]
+        return items[: int(params.get("count", "10"))], "Items limited"
+    if agent == "code":
+        return _safe_eval(str(params.get("expression", "input")), value), "Code expression evaluated"
     if agent == "file_write":
         requested = Path(str(params.get("path", ".chandu-studio/output.json")))
         target = requested if requested.is_absolute() else ROOT / requested
@@ -227,28 +354,8 @@ def _run_step(agent: str, params: dict[str, Any], value: Any) -> tuple[Any, str]
     return {"input": value, "params": params}, "Step completed"
 
 
-@app.get("/health")
-def health() -> dict[str, Any]:
-    return {"ok": True, "service": "chandu-studio-local-api"}
-
-
-@app.get("/agents")
-def agents() -> dict[str, Any]:
-    # Keep the old frontend contract while exposing richer catalog metadata.
-    return {
-        "agents": [node["id"] for node in NODE_CATALOG],
-        "nodes": NODE_CATALOG,
-    }
-
-
-@app.get("/node-catalog")
-def node_catalog() -> dict[str, Any]:
-    return {"nodes": NODE_CATALOG}
-
-
-@app.post("/run-workflow")
-def run_workflow(request: WorkflowRequest) -> dict[str, Any]:
-    steps = _normalize_steps(request.workflow)
+def _execute_workflow(workflow: Any) -> dict[str, Any]:
+    steps = _normalize_steps(workflow)
     logs: list[str] = []
     output: dict[str, Any] = {"summary": "Workflow completed locally", "steps": []}
     current: Any = {"started_at": int(time.time())}
@@ -291,9 +398,10 @@ def run_workflow(request: WorkflowRequest) -> dict[str, Any]:
             break
 
     output["final"] = current
-
     execution = {
         "id": str(uuid.uuid4()),
+        "workflow_id": workflow.get("id") if isinstance(workflow, dict) else None,
+        "workflow_name": workflow.get("name") if isinstance(workflow, dict) else None,
         "created_at": int(time.time()),
         "status": status,
         "logs": logs,
@@ -302,8 +410,31 @@ def run_workflow(request: WorkflowRequest) -> dict[str, Any]:
     history = _read_json(EXECUTIONS_FILE, [])
     history.insert(0, execution)
     _write_json(EXECUTIONS_FILE, history[:50])
-
     return {"logs": logs, "output": output, "execution": execution}
+
+
+@app.get("/health")
+def health() -> dict[str, Any]:
+    return {"ok": True, "service": "chandu-studio-local-api"}
+
+
+@app.get("/agents")
+def agents() -> dict[str, Any]:
+    # Keep the old frontend contract while exposing richer catalog metadata.
+    return {
+        "agents": [node["id"] for node in NODE_CATALOG],
+        "nodes": NODE_CATALOG,
+    }
+
+
+@app.get("/node-catalog")
+def node_catalog() -> dict[str, Any]:
+    return {"nodes": NODE_CATALOG}
+
+
+@app.post("/run-workflow")
+def run_workflow(request: WorkflowRequest) -> dict[str, Any]:
+    return _execute_workflow(request.workflow)
 
 
 @app.get("/projects")
@@ -330,6 +461,91 @@ def import_project(request: ImportProjectRequest) -> dict[str, Any]:
     payload = {"projects": projects, "activeProjectId": project["id"]}
     _write_json(PROJECTS_FILE, payload)
     return {"ok": True, **payload}
+
+
+@app.get("/workflows")
+def list_workflows(q: str | None = None, tag: str | None = None, active: bool | None = None) -> dict[str, Any]:
+    workspace = _workspace_payload()
+    workflows = workspace.get("projects", [])
+    if q:
+        query = q.lower()
+        workflows = [item for item in workflows if query in str(item.get("name", "")).lower()]
+    if tag:
+        workflows = [item for item in workflows if tag in item.get("tags", [])]
+    if active is not None:
+        workflows = [item for item in workflows if bool(item.get("active", False)) is active]
+    return {"workflows": workflows, "activeWorkflowId": workspace.get("activeProjectId")}
+
+
+@app.post("/workflows")
+def create_workflow(request: WorkflowUpsertRequest) -> dict[str, Any]:
+    workspace = _workspace_payload()
+    workflow = request.workflow
+    workflow["id"] = workflow.get("id") or f"workflow_{uuid.uuid4().hex[:8]}"
+    workflow["name"] = workflow.get("name") or "Untitled Workflow"
+    workflow["nodes"] = workflow.get("nodes") or []
+    workflow["edges"] = workflow.get("edges") or []
+    workflow["tags"] = workflow.get("tags") or []
+    workflow["active"] = bool(workflow.get("active", False))
+    projects = [item for item in workspace.get("projects", []) if item.get("id") != workflow["id"]]
+    projects.append(workflow)
+    payload = {"projects": projects, "activeProjectId": workflow["id"]}
+    _save_workspace(payload)
+    return {"ok": True, "workflow": workflow}
+
+
+@app.get("/workflows/{workflow_id}")
+def get_workflow(workflow_id: str) -> dict[str, Any]:
+    _, workflow = _workflow_by_id(workflow_id)
+    return {"workflow": workflow}
+
+
+@app.put("/workflows/{workflow_id}")
+def update_workflow(workflow_id: str, request: WorkflowUpsertRequest) -> dict[str, Any]:
+    workspace, existing = _workflow_by_id(workflow_id)
+    workflow = {**existing, **request.workflow, "id": workflow_id}
+    projects = [workflow if item.get("id") == workflow_id else item for item in workspace.get("projects", [])]
+    payload = {"projects": projects, "activeProjectId": workspace.get("activeProjectId") or workflow_id}
+    _save_workspace(payload)
+    return {"ok": True, "workflow": workflow}
+
+
+@app.delete("/workflows/{workflow_id}")
+def delete_workflow(workflow_id: str) -> dict[str, Any]:
+    workspace, _ = _workflow_by_id(workflow_id)
+    projects = [item for item in workspace.get("projects", []) if item.get("id") != workflow_id]
+    payload = {
+        "projects": projects,
+        "activeProjectId": projects[0].get("id") if projects else None,
+    }
+    _save_workspace(payload)
+    return {"ok": True, **payload}
+
+
+@app.post("/workflows/{workflow_id}/run")
+def run_saved_workflow(workflow_id: str) -> dict[str, Any]:
+    _, workflow = _workflow_by_id(workflow_id)
+    return _execute_workflow(workflow)
+
+
+@app.post("/workflows/{workflow_id}/activate")
+def activate_workflow(workflow_id: str) -> dict[str, Any]:
+    workspace, workflow = _workflow_by_id(workflow_id)
+    workflow["active"] = True
+    projects = [workflow if item.get("id") == workflow_id else item for item in workspace.get("projects", [])]
+    payload = {"projects": projects, "activeProjectId": workflow_id}
+    _save_workspace(payload)
+    return {"ok": True, "workflow": workflow}
+
+
+@app.post("/workflows/{workflow_id}/deactivate")
+def deactivate_workflow(workflow_id: str) -> dict[str, Any]:
+    workspace, workflow = _workflow_by_id(workflow_id)
+    workflow["active"] = False
+    projects = [workflow if item.get("id") == workflow_id else item for item in workspace.get("projects", [])]
+    payload = {"projects": projects, "activeProjectId": workspace.get("activeProjectId")}
+    _save_workspace(payload)
+    return {"ok": True, "workflow": workflow}
 
 
 @app.get("/download/workspace")

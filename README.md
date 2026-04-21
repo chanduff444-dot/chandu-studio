@@ -23,9 +23,18 @@ Chandu Studio is a local-first automation workflow builder inspired by n8n. The 
   - Webhook placeholder
   - Transform Data
   - IF Condition
+  - Switch
+  - No-Op
+  - Stop And Error
+  - Set Data
+  - Filter Items
+  - Sort Items
+  - Limit Items
+  - Code expression
   - HTTP Request
   - Write File
   - AI Chat placeholder
+- REST API for workflow CRUD and execution
 
 ## Project Layout
 
@@ -89,6 +98,51 @@ true
 false
 ```
 
+## API Access
+
+FastAPI automatically exposes interactive API docs:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+Useful endpoints:
+
+```text
+GET    /workflows
+POST   /workflows
+GET    /workflows/{workflow_id}
+PUT    /workflows/{workflow_id}
+DELETE /workflows/{workflow_id}
+POST   /workflows/{workflow_id}/run
+POST   /workflows/{workflow_id}/activate
+POST   /workflows/{workflow_id}/deactivate
+GET    /executions
+GET    /download/workspace
+GET    /download/project/{project_id}
+```
+
+## Feature Matrix
+
+| Area | Status |
+| --- | --- |
+| Visual canvas | Basic working canvas, draggable nodes, edges |
+| Zoom/pan/minimap | Not yet |
+| Node palette/search | Working |
+| Undo/redo/copy/paste | Not yet |
+| Core trigger/action/logic nodes | Started |
+| JSON data pipeline | Started |
+| Workflow CRUD | Working locally and through API |
+| Import/export/download | Working as JSON |
+| Execution history | Basic working history |
+| Webhook production trigger | Placeholder only |
+| Schedule/cron trigger | Not yet |
+| Credentials/secrets | Not yet |
+| Integrations | HTTP Request only |
+| AI nodes | Placeholder local chat response |
+| Multi-user/auth | Not yet |
+| API docs | Working through FastAPI `/docs` |
+
 ## GitHub Notes
 
 This folder began as an installed Electron app, so large runtime binaries are ignored in `.gitignore`. The repo should focus on source files:
@@ -106,7 +160,6 @@ This folder began as an installed Electron app, so large runtime binaries are ig
 - Add credential storage
 - Add webhook listener persistence
 - Add node categories and icons
-- Add import workflow from JSON
 - Add reusable custom nodes
 - Add tests for each node runner
 - Package from source instead of editing an installed app folder

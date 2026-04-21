@@ -18,6 +18,14 @@ const defaultCatalog = [
   { id: "llm_chat", name: "AI Chat", category: "AI", description: "Send a prompt to a local model.", params: { model: "ollama", prompt: "{{input}}" } },
   { id: "http_request", name: "HTTP Request", category: "Action", description: "Make an outbound API call.", params: { method: "GET", url: "https://httpbin.org/json", body: "" } },
   { id: "condition", name: "IF Condition", category: "Logic", description: "Continue only when true.", params: { condition: "true" } },
+  { id: "switch", name: "Switch", category: "Logic", description: "Select a branch value.", params: { value: "input", cases: "default" } },
+  { id: "noop", name: "No Operation", category: "Logic", description: "Pass data through.", params: {} },
+  { id: "stop_error", name: "Stop And Error", category: "Logic", description: "Stop with an error.", params: { message: "Workflow stopped" } },
+  { id: "set_data", name: "Set Data", category: "Transform", description: "Set a JSON field.", params: { field: "value", value: "hello" } },
+  { id: "filter_items", name: "Filter Items", category: "Transform", description: "Filter list items.", params: { condition: "true" } },
+  { id: "sort_items", name: "Sort Items", category: "Transform", description: "Sort list items.", params: { field: "id", reverse: "false" } },
+  { id: "limit_items", name: "Limit Items", category: "Transform", description: "Limit list length.", params: { count: "10" } },
+  { id: "code", name: "Code", category: "Transform", description: "Evaluate a safe expression.", params: { expression: "input" } },
 ];
 
 function uid(prefix) {
