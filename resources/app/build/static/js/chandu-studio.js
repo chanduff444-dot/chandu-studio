@@ -1,4 +1,11 @@
-const API = "http://127.0.0.1:8000";
+const API = (() => {
+  const params = new URLSearchParams(window.location.search || "");
+  const fromQuery = params.get("api");
+  const fromStorage = localStorage.getItem("chandu-studio-api");
+  const base = fromQuery || fromStorage || "http://127.0.0.1:8001";
+  localStorage.setItem("chandu-studio-api", base);
+  return base;
+})();
 
 const state = {
   projects: [],
@@ -11,6 +18,7 @@ const state = {
   output: null,
   executions: [],
   chatReply: "",
+  activeTopTab: "editor",
   aiSettings: {
     provider: "local",
     model: "llama3.2",
@@ -917,14 +925,37 @@ function render() {
   const edgeCount = project?.edges?.length || 0;
   document.querySelector("#app").innerHTML = `
     <main class="studio">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="sidebar-brand">
+            <span class="brand-mark">CS</span>
+          </div>
+          <nav class="sidebar-nav">
+            <button class="sidebar-item active">Overview</button>
+            <button class="sidebar-item">Personal</button>
+            <button class="sidebar-item">Chat</button>
+          </nav>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-item">Templates</button>
+          <button class="sidebar-item">Insights</button>
+          <button class="sidebar-item">Help</button>
+          <button class="sidebar-item">Settings</button>
+        </div>
+      </aside>
       <header class="topbar">
-        <div class="brand"><span class="brand-mark">CS</span><span>Chandu Studio</span></div>
-        <div class="workspace-tabs">
+        <div class="brand"><span>Chandu Studio</span></div>
+        <div class="topbar-center">
           <div class="project-tabs">
             ${state.projects.map((project) => `<button class="tab ${project.id === state.activeProjectId ? "active" : ""}" data-project="${project.id}">${escapeHtml(project.name)}</button>`).join("")}
             <button class="icon-button" id="new-project" title="New project">+</button>
           </div>
           <div class="workspace-meta">${projectCount} project${projectCount === 1 ? "" : "s"} · ${nodeCount} nodes · ${edgeCount} edges</div>
+          <div class="top-tabs">
+            <button class="top-tab ${state.activeTopTab === "editor" ? "active" : ""}" data-top-tab="editor">Editor</button>
+            <button class="top-tab ${state.activeTopTab === "executions" ? "active" : ""}" data-top-tab="executions">Executions</button>
+            <button class="top-tab ${state.activeTopTab === "evaluations" ? "active" : ""}" data-top-tab="evaluations">Evaluations</button>
+          </div>
         </div>
         <div class="toolbar">
           <div class="toolbar-group">
@@ -943,6 +974,10 @@ function render() {
             <button class="secondary-button" id="import">Import</button>
             <button class="danger-button compact-danger" id="delete-project">Delete</button>
           </div>
+          <div class="top-actions">
+            <button class="secondary-button">Publish</button>
+            <div class="star-pill">Star <span>185k</span></div>
+          </div>
           <input id="import-file" type="file" accept="application/json,.json" hidden />
         </div>
       </header>
@@ -954,9 +989,9 @@ function render() {
       <section class="canvas-shell">
         <div class="canvas" id="canvas"></div>
         <div class="canvas-controls">
+          <button class="canvas-button" id="zoom-in" title="Zoom in">+</button>
           <button class="canvas-button" id="zoom-out" title="Zoom out">-</button>
           <button class="canvas-button" id="zoom-label" title="Zoom presets">100%</button>
-          <button class="canvas-button" id="zoom-in" title="Zoom in">+</button>
           <button class="canvas-button" id="fit-view" title="Fit all">Fit</button>
           <button class="canvas-button" id="focus-node" title="Focus selected">Focus</button>
           <button class="canvas-button" id="toggle-minimap" title="Toggle minimap">Mini</button>
@@ -1049,15 +1084,33 @@ function bindShell() {
   document.querySelector("#node-search").addEventListener("input", renderCatalog);
   document.querySelector("#zoom-in").addEventListener("click", () => zoomBy(ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2));
   document.querySelector("#zoom-out").addEventListener("click", () => zoomBy(-ZOOM_STEP, window.innerWidth / 2, window.innerHeight / 2));
-  document.querySelector("#zoom-label").addEventListener("click", () => {
-    const presets = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
-    const current = state.viewport.zoom;
-    const next = presets.find((value) => value > current) || presets[0];
-    zoomAt(window.innerWidth / 2, window.innerHeight / 2, next);
-  });
+  const zoomLabel = document.querySelector("#zoom-label");
+  if (zoomLabel) {
+    zoomLabel.addEventListener("click", () => {
+      const presets = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
+      const current = state.viewport.zoom;
+      const next = presets.find((value) => value > current) || presets[0];
+      zoomAt(window.innerWidth / 2, window.innerHeight / 2, next);
+    });
+  }
   document.querySelector("#fit-view").addEventListener("click", fitView);
   document.querySelector("#focus-node").addEventListener("click", focusSelected);
   document.querySelector("#toggle-minimap").addEventListener("click", toggleMinimap);
+  document.querySelectorAll("[data-top-tab]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.activeTopTab = button.dataset.topTab || "editor";
+      render();
+    });
+  });
+  const addFirst = document.querySelector("#add-first-step");
+  if (addFirst) addFirst.addEventListener("click", focusNodeSearch);
+}
+
+function focusNodeSearch() {
+  const input = document.querySelector("#node-search");
+  if (!input) return;
+  input.focus();
+  input.select();
 }
 
 function renderCatalog() {
@@ -1081,10 +1134,17 @@ function renderCanvas() {
   const project = activeProject();
   const canvas = document.querySelector("#canvas");
   if (!canvas || !project) return;
+  const showEmpty = !project.nodes.length;
   const edges = project.edges.map((edge) => edgePath(project, edge)).join("");
   canvas.innerHTML = `
     <div class="canvas-viewport" id="canvas-viewport">
       <svg class="edges">${edges}</svg>
+      ${showEmpty ? `
+        <div class="empty-canvas">
+          <button class="empty-add" id="add-first-step">+</button>
+          <div class="empty-title">Add first step...</div>
+        </div>
+      ` : ""}
       ${project.nodes.map((node) => `
         <div class="workflow-node ${state.selectedNodeIds.includes(node.id) ? "selected" : ""} ${nodeRunClass(node)}" style="left:${node.x}px;top:${node.y}px" data-node="${node.id}">
           <div class="node-label"><span class="node-icon">${iconFor(node.category)}</span>${escapeHtml(node.label)}</div>

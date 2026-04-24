@@ -5,6 +5,10 @@ const { spawn } = require("child_process");
 let backendProcess = null;
 let mainWindow = null;
 
+const BACKEND_HOST = "127.0.0.1";
+const BACKEND_PORT = 8001;
+const API_BASE = `http://${BACKEND_HOST}:${BACKEND_PORT}`;
+
 function startBackend() {
   const appRoot = app.isPackaged
     ? path.join(process.resourcesPath, "..")
@@ -18,9 +22,9 @@ function startBackend() {
       "uvicorn",
       "api.app:app",
       "--host",
-      "127.0.0.1",
+      BACKEND_HOST,
       "--port",
-      "8000"
+      String(BACKEND_PORT)
     ],
     {
       cwd: appRoot,
@@ -50,12 +54,12 @@ function createWindow() {
 
   if (isDev) {
     // React dev server
-    mainWindow.loadURL("http://localhost:3000");
+    mainWindow.loadURL(`http://localhost:3000?api=${encodeURIComponent(API_BASE)}`);
   } else {
     // Production build
-    mainWindow.loadFile(
-      path.join(__dirname, "build", "index.html")
-    );
+    mainWindow.loadFile(path.join(__dirname, "build", "index.html"), {
+      search: `api=${encodeURIComponent(API_BASE)}`
+    });
   }
 }
 
@@ -63,7 +67,7 @@ app.whenReady().then(() => {
   startBackend();
 
   // Give the local API enough time to bind before the UI loads.
-  setTimeout(createWindow, 3000);
+  setTimeout(createWindow, 2000);
 });
 
 app.on("window-all-closed", () => {
