@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chandu Studio</title>
+<title>Chandu Studio — Made by CK Labs</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -481,6 +481,60 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @keyframes flowDash{from{stroke-dashoffset:13}to{stroke-dashoffset:0}}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ckRise{from{opacity:0;transform:translateY(14px) scale(0.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes ckGlow{0%,100%{box-shadow:0 0 24px rgba(91,164,245,0.22),0 0 60px rgba(198,120,221,0.12)}50%{box-shadow:0 0 40px rgba(91,164,245,0.45),0 0 90px rgba(198,120,221,0.26)}}
+@keyframes ckBar{0%{width:0%}45%{width:62%}85%{width:92%}100%{width:100%}}
+@keyframes ckShimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+
+/* Brand subtext */
+.brand-text{display:flex;flex-direction:column;line-height:1.15}
+.brand-sub{font-size:10px;color:var(--text-muted);font-weight:600;letter-spacing:0.04em}
+
+/* CK Labs Startup Splash Screen */
+.ck-splash{
+  position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 38%, rgba(91,164,245,0.14), transparent 46%),
+             radial-gradient(circle at 60% 65%, rgba(198,120,221,0.11), transparent 48%),
+             #0b0d10;
+  transition:opacity 550ms ease, transform 550ms ease, visibility 550ms ease;
+}
+.ck-splash.hide{opacity:0;transform:scale(1.03);visibility:hidden;pointer-events:none}
+.ck-splash-card{
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;
+  padding:36px 48px;border-radius:18px;border:1px solid rgba(211,214,219,0.14);
+  background:rgba(18,21,26,0.78);backdrop-filter:blur(12px);
+  animation:ckRise 600ms cubic-bezier(0.16,1,0.3,1) both;
+}
+.ck-emblem{
+  width:68px;height:68px;border-radius:18px;display:grid;place-items:center;
+  font-size:26px;font-weight:800;letter-spacing:-1px;color:#fff;
+  background:linear-gradient(135deg,#1d2430,#11151b);
+  border:1px solid rgba(211,214,219,0.45);
+  animation:ckGlow 2s ease-in-out infinite;
+}
+.ck-pill{
+  font-size:10px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;
+  color:#9dc4f8;background:rgba(91,164,245,0.12);border:1px solid rgba(91,164,245,0.32);
+  border-radius:999px;padding:4px 12px;margin-top:4px;
+}
+.ck-title{
+  margin:0;font-size:28px;font-weight:800;letter-spacing:-0.02em;
+  background:linear-gradient(90deg,#ffffff,#b8d4ff,#e2c2ff,#ffffff);
+  background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:ckShimmer 3s linear infinite;
+}
+.ck-byline{font-size:13px;color:var(--text-secondary);font-weight:500;letter-spacing:0.02em}
+.ck-byline strong{color:#fff;font-weight:700}
+.ck-progress-wrap{
+  width:240px;height:4px;border-radius:999px;background:rgba(211,214,219,0.14);
+  overflow:hidden;margin-top:8px;
+}
+.ck-progress-bar{
+  height:100%;border-radius:999px;
+  background:linear-gradient(90deg,#5ba4f5,#c678dd,#6bd38a);
+  animation:ckBar 1.35s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+.ck-status{font-size:11px;color:var(--text-muted);font-family:"JetBrains Mono",monospace;margin-top:2px}
 
 /* Responsive */
 @media(max-width:1100px){
@@ -493,12 +547,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </style>
 </head>
 <body>
+<div class="ck-splash" id="ck-splash" title="Click to enter">
+  <div class="ck-splash-card">
+    <div class="ck-emblem">CK</div>
+    <div class="ck-pill">CK Labs</div>
+    <h1 class="ck-title">Chandu Studio</h1>
+    <div class="ck-byline">Made by <strong>CK Labs</strong></div>
+    <div class="ck-progress-wrap"><div class="ck-progress-bar"></div></div>
+    <div class="ck-status" id="ck-splash-status">Initializing workflow engine...</div>
+  </div>
+</div>
 <div class="studio">
 
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">CS</div>
-      <span class="brand-name">Chandu Studio</span>
+      <div class="brand-mark">CK</div>
+      <div class="brand-text">
+        <span class="brand-name">Chandu Studio</span>
+        <span class="brand-sub">Made by CK Labs</span>
+      </div>
     </div>
     <div class="breadcrumb-area">
       <span class="breadcrumb-path">Workflows</span>
@@ -533,7 +600,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
   <nav class="sidebar">
     <div class="sidebar-top">
-      <div class="brand-mark">CS</div>
+      <div class="brand-mark" title="CK Labs">CK</div>
       <div class="sidebar-nav">
         <button class="nav-item active" data-view="editor" title="Editor">Ed</button>
         <button class="nav-item" data-view="executions" title="Executions">Ex</button>
@@ -1995,9 +2062,16 @@ async function init() {
   await refreshWfList();
   await loadExecutions();
   render();
-  log('Chandu Studio loaded. Backend: ' + S.API);
+  log('Chandu Studio (Made by CK Labs) loaded. Backend: ' + S.API);
   const ok = await checkHealth();
   if (ok) log('Backend connected. Ready to build workflows.');
+  const splash = G('ck-splash');
+  const splashStatus = G('ck-splash-status');
+  if (splashStatus) splashStatus.textContent = ok ? 'Engine online · Ready' : 'Studio ready';
+  if (splash) {
+    splash.addEventListener('click', () => splash.classList.add('hide'));
+    setTimeout(() => splash.classList.add('hide'), 1450);
+  }
 }
 
 init();
