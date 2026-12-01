@@ -509,18 +509,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   animation:ckRise 750ms cubic-bezier(0.16,1,0.3,1) both;
 }
 .ck-logo-stage{
-  position:relative;width:min(360px, 78vw);border-radius:16px;overflow:hidden;
-  animation:ckLogoFloat 3s ease-in-out infinite;
+  position:relative;width:min(460px, 84vw);border-radius:16px;overflow:hidden;
+  box-shadow:0 0 42px rgba(220,38,38,0.22), 0 18px 50px rgba(0,0,0,0.85);
 }
-.ck-logo-stage::after{
-  content:"";position:absolute;inset:0;width:45%;
-  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
-  animation:ckSweep 1.8s ease-in-out 0.35s infinite;pointer-events:none;
+.ck-logo-video,.ck-logo-img{
+  display:block;width:100%;height:auto;border-radius:16px;background:#000;
 }
-.ck-logo-img{
-  display:block;width:100%;height:auto;border-radius:16px;
-  filter:drop-shadow(0 0 28px rgba(220,38,38,0.22));
-}
+.ck-skip-hint{font-size:10px;color:#6e7680;letter-spacing:0.1em;text-transform:uppercase;margin-top:2px}
 .ck-byline{font-size:12px;color:#b8bec6;font-weight:600;letter-spacing:0.18em;text-transform:uppercase}
 .ck-byline strong{color:#ffffff;font-weight:800}
 .ck-progress-wrap{
@@ -546,14 +541,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </style>
 </head>
 <body>
-<div class="ck-splash" id="ck-splash" title="Click to enter">
+<div class="ck-splash" id="ck-splash" title="Click anywhere to skip">
   <div class="ck-splash-card">
     <div class="ck-logo-stage">
-      <img class="ck-logo-img" src="ck-labs-logo.jpg" alt="CK Labs — Chandu AI Lab">
+      <video id="ck-splash-video" class="ck-logo-video" src="ck-labs-intro.mp4" poster="ck-labs-logo.jpg" autoplay muted playsinline preload="auto"></video>
     </div>
     <div class="ck-byline"><strong>Chandu Studio</strong> · Made by CK Labs</div>
     <div class="ck-progress-wrap"><div class="ck-progress-bar"></div></div>
     <div class="ck-status" id="ck-splash-status">Initializing workflow engine...</div>
+    <div class="ck-skip-hint">Click anywhere to enter</div>
   </div>
 </div>
 <div class="studio">
@@ -2066,10 +2062,25 @@ async function init() {
   if (ok) log('Backend connected. Ready to build workflows.');
   const splash = G('ck-splash');
   const splashStatus = G('ck-splash-status');
+  const splashVideo = G('ck-splash-video');
   if (splashStatus) splashStatus.textContent = ok ? 'Engine online · Ready' : 'Studio ready';
   if (splash) {
-    splash.addEventListener('click', () => splash.classList.add('hide'));
-    setTimeout(() => splash.classList.add('hide'), 2000);
+    let hidden = false;
+    const hideSplash = () => {
+      if (hidden) return;
+      hidden = true;
+      splash.classList.add('hide');
+      if (splashVideo) { try { splashVideo.pause(); } catch {} }
+    };
+    splash.addEventListener('click', hideSplash);
+    if (splashVideo) {
+      splashVideo.addEventListener('ended', hideSplash);
+      splashVideo.addEventListener('error', () => setTimeout(hideSplash, 1800));
+      splashVideo.play().catch(() => setTimeout(hideSplash, 2000));
+      setTimeout(hideSplash, 7000);
+    } else {
+      setTimeout(hideSplash, 2000);
+    }
   }
 }
 

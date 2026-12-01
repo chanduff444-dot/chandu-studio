@@ -1318,6 +1318,14 @@ def serve_ck_logo() -> Any:
     raise HTTPException(status_code=404, detail="Logo not found")
 
 
+@app.get("/ck-labs-intro.mp4", include_in_schema=False)
+def serve_ck_intro() -> Any:
+    video_path = ROOT / "resources" / "app" / "build" / "ck-labs-intro.mp4"
+    if video_path.exists():
+        return FileResponse(video_path, media_type="video/mp4")
+    raise HTTPException(status_code=404, detail="Intro video not found")
+
+
 @app.get("/webhooks")
 def list_webhooks() -> dict[str, Any]:
     entries = sync_webhook_registry(DATA_DIR, _workspace_payload().get("projects", []), _normalize_webhook_path)
