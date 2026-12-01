@@ -1310,6 +1310,14 @@ def serve_ui() -> Any:
     return {"service": "chandu-studio-local-api", "docs": "/docs"}
 
 
+@app.get("/ck-labs-logo.jpg", include_in_schema=False)
+def serve_ck_logo() -> Any:
+    logo_path = ROOT / "resources" / "app" / "build" / "ck-labs-logo.jpg"
+    if logo_path.exists():
+        return FileResponse(logo_path, media_type="image/jpeg")
+    raise HTTPException(status_code=404, detail="Logo not found")
+
+
 @app.get("/webhooks")
 def list_webhooks() -> dict[str, Any]:
     entries = sync_webhook_registry(DATA_DIR, _workspace_payload().get("projects", []), _normalize_webhook_path)

@@ -481,10 +481,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @keyframes flowDash{from{stroke-dashoffset:13}to{stroke-dashoffset:0}}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-@keyframes ckRise{from{opacity:0;transform:translateY(14px) scale(0.96)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes ckGlow{0%,100%{box-shadow:0 0 24px rgba(91,164,245,0.22),0 0 60px rgba(198,120,221,0.12)}50%{box-shadow:0 0 40px rgba(91,164,245,0.45),0 0 90px rgba(198,120,221,0.26)}}
-@keyframes ckBar{0%{width:0%}45%{width:62%}85%{width:92%}100%{width:100%}}
-@keyframes ckShimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes ckRise{from{opacity:0;transform:translateY(14px) scale(0.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes ckAura{0%,100%{opacity:0.45;transform:scale(0.95)}50%{opacity:0.85;transform:scale(1.06)}}
+@keyframes ckLogoFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.015)}}
+@keyframes ckSweep{0%{transform:translateX(-140%) skewX(-22deg)}100%{transform:translateX(240%) skewX(-22deg)}}
+@keyframes ckBar{0%{width:0%}40%{width:58%}82%{width:90%}100%{width:100%}}
 
 /* Brand subtext */
 .brand-text{display:flex;flex-direction:column;line-height:1.15}
@@ -493,48 +494,46 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* CK Labs Startup Splash Screen */
 .ck-splash{
   position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(circle at 50% 38%, rgba(91,164,245,0.14), transparent 46%),
-             radial-gradient(circle at 60% 65%, rgba(198,120,221,0.11), transparent 48%),
-             #0b0d10;
-  transition:opacity 550ms ease, transform 550ms ease, visibility 550ms ease;
+  background:#000000;overflow:hidden;cursor:pointer;
+  transition:opacity 650ms ease, transform 650ms ease, visibility 650ms ease;
 }
-.ck-splash.hide{opacity:0;transform:scale(1.03);visibility:hidden;pointer-events:none}
+.ck-splash::before{
+  content:"";position:absolute;width:540px;height:540px;border-radius:50%;
+  background:radial-gradient(circle, rgba(220,38,38,0.22) 0%, rgba(255,255,255,0.08) 38%, transparent 70%);
+  filter:blur(32px);animation:ckAura 2.4s ease-in-out infinite;pointer-events:none;
+}
+.ck-splash.hide{opacity:0;transform:scale(1.04);visibility:hidden;pointer-events:none}
 .ck-splash-card{
-  display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;
-  padding:36px 48px;border-radius:18px;border:1px solid rgba(211,214,219,0.14);
-  background:rgba(18,21,26,0.78);backdrop-filter:blur(12px);
-  animation:ckRise 600ms cubic-bezier(0.16,1,0.3,1) both;
+  position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;
+  text-align:center;gap:14px;padding:24px;
+  animation:ckRise 750ms cubic-bezier(0.16,1,0.3,1) both;
 }
-.ck-emblem{
-  width:68px;height:68px;border-radius:18px;display:grid;place-items:center;
-  font-size:26px;font-weight:800;letter-spacing:-1px;color:#fff;
-  background:linear-gradient(135deg,#1d2430,#11151b);
-  border:1px solid rgba(211,214,219,0.45);
-  animation:ckGlow 2s ease-in-out infinite;
+.ck-logo-stage{
+  position:relative;width:min(360px, 78vw);border-radius:16px;overflow:hidden;
+  animation:ckLogoFloat 3s ease-in-out infinite;
 }
-.ck-pill{
-  font-size:10px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;
-  color:#9dc4f8;background:rgba(91,164,245,0.12);border:1px solid rgba(91,164,245,0.32);
-  border-radius:999px;padding:4px 12px;margin-top:4px;
+.ck-logo-stage::after{
+  content:"";position:absolute;inset:0;width:45%;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+  animation:ckSweep 1.8s ease-in-out 0.35s infinite;pointer-events:none;
 }
-.ck-title{
-  margin:0;font-size:28px;font-weight:800;letter-spacing:-0.02em;
-  background:linear-gradient(90deg,#ffffff,#b8d4ff,#e2c2ff,#ffffff);
-  background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
-  animation:ckShimmer 3s linear infinite;
+.ck-logo-img{
+  display:block;width:100%;height:auto;border-radius:16px;
+  filter:drop-shadow(0 0 28px rgba(220,38,38,0.22));
 }
-.ck-byline{font-size:13px;color:var(--text-secondary);font-weight:500;letter-spacing:0.02em}
-.ck-byline strong{color:#fff;font-weight:700}
+.ck-byline{font-size:12px;color:#b8bec6;font-weight:600;letter-spacing:0.18em;text-transform:uppercase}
+.ck-byline strong{color:#ffffff;font-weight:800}
 .ck-progress-wrap{
-  width:240px;height:4px;border-radius:999px;background:rgba(211,214,219,0.14);
-  overflow:hidden;margin-top:8px;
+  width:260px;height:3px;border-radius:999px;background:rgba(255,255,255,0.12);
+  overflow:hidden;margin-top:2px;
 }
 .ck-progress-bar{
   height:100%;border-radius:999px;
-  background:linear-gradient(90deg,#5ba4f5,#c678dd,#6bd38a);
-  animation:ckBar 1.35s cubic-bezier(0.22,1,0.36,1) forwards;
+  background:linear-gradient(90deg,#dc2626,#f87171,#ffffff);
+  box-shadow:0 0 12px rgba(220,38,38,0.7);
+  animation:ckBar 1.85s cubic-bezier(0.22,1,0.36,1) forwards;
 }
-.ck-status{font-size:11px;color:var(--text-muted);font-family:"JetBrains Mono",monospace;margin-top:2px}
+.ck-status{font-size:11px;color:#8d949b;font-family:"JetBrains Mono",monospace;letter-spacing:0.04em}
 
 /* Responsive */
 @media(max-width:1100px){
@@ -549,10 +548,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <body>
 <div class="ck-splash" id="ck-splash" title="Click to enter">
   <div class="ck-splash-card">
-    <div class="ck-emblem">CK</div>
-    <div class="ck-pill">CK Labs</div>
-    <h1 class="ck-title">Chandu Studio</h1>
-    <div class="ck-byline">Made by <strong>CK Labs</strong></div>
+    <div class="ck-logo-stage">
+      <img class="ck-logo-img" src="ck-labs-logo.jpg" alt="CK Labs — Chandu AI Lab">
+    </div>
+    <div class="ck-byline"><strong>Chandu Studio</strong> · Made by CK Labs</div>
     <div class="ck-progress-wrap"><div class="ck-progress-bar"></div></div>
     <div class="ck-status" id="ck-splash-status">Initializing workflow engine...</div>
   </div>
@@ -2070,7 +2069,7 @@ async function init() {
   if (splashStatus) splashStatus.textContent = ok ? 'Engine online · Ready' : 'Studio ready';
   if (splash) {
     splash.addEventListener('click', () => splash.classList.add('hide'));
-    setTimeout(() => splash.classList.add('hide'), 1450);
+    setTimeout(() => splash.classList.add('hide'), 2000);
   }
 }
 
