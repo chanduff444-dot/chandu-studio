@@ -391,23 +391,24 @@ chandu-studio/
 ## Roadmap
 
 ### Phase 1 — Canvas and Core Engine
-- [ ] React Flow canvas with pan, zoom, minimap, LOD rendering
-- [ ] Node palette with search
-- [ ] Manual trigger, Webhook trigger, Schedule trigger
-- [ ] HTTP Request, IF, Set, Code nodes
-- [ ] Sequential workflow runner
-- [ ] Execution history with per-node input and output inspector
+- [x] Visual workflow canvas with pan, zoom, minimap, LOD rendering, undo/redo, copy/paste
+- [x] Node palette with search (35 built-in nodes)
+- [x] Manual trigger, live Webhook trigger (`/webhook/<path>`), Schedule/Cron trigger
+- [x] HTTP Request (with Bearer/Basic/Header auth), IF/Switch graph branching, Set, Code, Wait, Stop/Error, No-Op nodes
+- [x] Graph-aware workflow runner with true branching
+- [x] Execution history with per-node input and output inspector
 
 ### Phase 2 — Data and Integrations
-- [ ] JSON data pipeline between all nodes
-- [ ] Filter, Sort, Limit, Aggregate, Merge nodes
-- [ ] Credential manager with AES-256 encryption
+- [x] JSON data pipeline between all nodes
+- [x] Rename Keys, Filter, Sort, Limit, Aggregate, Merge, Read/Write File nodes
+- [x] Encrypted Credential Manager (Fernet AES + HMAC) with secret redaction
 - [ ] OAuth2 flow for Google and GitHub
-- [ ] 10 core integrations
-- [ ] Import and export workflows as JSON
+- [x] Core integrations (GitHub, Slack, Discord, Telegram, Notion, Airtable, SMTP, SQLite/PostgreSQL)
+- [x] Import and export workflows as JSON
 
 ### Phase 3 — Execution at Scale
-- [ ] Redis and BullMQ job queue for parallel execution
+- [x] Local async job queue (`POST /workflows/{id}/enqueue`, `/jobs`)
+- [ ] Redis and BullMQ distributed job queue
 - [ ] Retry on failure
 - [ ] Execution timeout
 - [ ] Loop Over Items node
@@ -415,20 +416,21 @@ chandu-studio/
 - [ ] Human-in-the-loop pause and approve step
 
 ### Phase 4 — AI and Agents
-- [ ] LLM node with OpenAI, Anthropic, and Ollama support
-- [ ] AI Agent node with ReAct loop and tool calling
-- [ ] Buffer memory and vector store memory
-- [ ] Document Loader, Text Splitter, Embeddings nodes
-- [ ] Vector Store node backed by Qdrant
-- [ ] RAG pipeline workflow template
+- [x] LLM node with OpenAI-compatible and Ollama local support
+- [x] AI Agent node with ReAct loop, tool calling, and step logs
+- [x] Session buffer memory and local vector store memory
+- [x] Document Loader, Text Splitter, and Retrieval nodes
+- [x] Persistent local Vector Store (offline TF-IDF + Ollama/OpenAI embeddings)
+- [x] RAG pipeline workflow (`Chandu Studio Full-Stack Demo`)
 - [ ] Multi-agent chaining
 
 ### Phase 5 — Platform and Teams
-- [ ] User accounts with email and password auth
-- [ ] Role-based access control
+- [x] User accounts with email and password auth (`/auth/register`, `/auth/login`)
+- [x] Role-based access control (`owner`, `admin`, `member`) & API tokens (`/auth/tokens`)
 - [ ] Invite users by email
 - [ ] Workflow and credential sharing
-- [ ] REST API with OpenAPI docs at `/api/docs`
+- [x] REST API with OpenAPI docs at `/docs`
+- [x] Docker packaging (`Dockerfile` + `docker-compose.yml`)
 - [ ] Custom node SDK and hot-loader
 - [ ] Workflow version history
 - [ ] Folders and tags for organisation
