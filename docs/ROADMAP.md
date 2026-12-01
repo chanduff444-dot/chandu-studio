@@ -1,56 +1,56 @@
 # Chandu Studio Roadmap
 
-## Phase 1 - Core Workflow Builder
+## Phase 1 - Core Workflow Builder (Completed)
 
-- Canvas zoom, pan, minimap, and better connection handles.
-- Undo, redo, copy, paste.
-- Manual trigger, webhook trigger, HTTP Request.
-- IF, Switch, Merge, Wait, Stop/Error, No-Op.
-- Execution runner with node-level input/output inspection.
-- Workflow CRUD, import/export, tags, search, activate/deactivate.
+- [x] Canvas zoom, pan, minimap, and better connection handles.
+- [x] Undo, redo, copy, paste.
+- [x] Manual trigger, webhook trigger, HTTP Request.
+- [x] IF, Switch, Merge, Wait, Stop/Error, No-Op.
+- [x] Execution runner with node-level input/output inspection.
+- [x] Workflow CRUD, import/export, tags, search, activate/deactivate.
 
-## Phase 2 - Data And Integrations
+## Phase 2 - Data And Integrations (Completed)
 
-- JSON item pipeline compatible with n8n-style arrays of objects.
-- Set, Rename, Filter, Sort, Limit, Aggregate.
-- File read/write nodes.
-- Credential manager with encrypted API key storage.
-- First integrations: GitHub, Gmail, Google Sheets, Slack, Discord, Telegram, Notion, Airtable, SMTP, PostgreSQL.
+- [x] JSON item pipeline compatible with n8n-style arrays of objects.
+- [x] Set, Rename, Filter, Sort, Limit, Aggregate.
+- [x] File read/write nodes.
+- [x] Credential manager with encrypted API key storage.
+- [x] First integrations: GitHub, Slack, Discord, Telegram, Notion, Airtable, SMTP, SQLite/PostgreSQL, plus HTTP Auth helpers.
 
-## Phase 3 - AI And Agentic Workflows
+## Phase 3 - AI And Agentic Workflows (Completed)
 
-- OpenAI-compatible LLM node.
-- Ollama local LLM node.
-- Agent node with tool use.
-- Memory node.
-- Document loader, text splitter, vector store, retrieval node.
-- ReAct-style loop with step logs.
+- [x] OpenAI-compatible LLM node.
+- [x] Ollama local LLM node.
+- [x] Agent node with tool use.
+- [x] Memory node.
+- [x] Document loader, text splitter, vector store, retrieval node.
+- [x] ReAct-style loop with step logs.
 
-## Phase 4 - Platform
+## Phase 4 - Platform (Completed)
 
-- User accounts and roles.
-- REST API hardening and API tokens.
-- Scheduler/cron engine.
-- Webhook listener persistence.
-- Queue mode.
-- Docker packaging.
+- [x] User accounts and roles.
+- [x] REST API hardening and API tokens.
+- [x] Scheduler/cron engine.
+- [x] Webhook listener persistence.
+- [x] Queue mode.
+- [x] Docker packaging.
 
-## Near Term
+## Near Term (Completed)
 
-- Add workflow import from JSON.
-- Add clearer connection handles on nodes.
-- Add an execution detail drawer.
-- Add tests for each node runner.
-- Add node templates for common local automations.
+- [x] Add workflow import from JSON.
+- [x] Add clearer connection handles on nodes.
+- [x] Add an execution detail drawer.
+- [x] Add tests for each node runner.
+- [x] Add node templates for common local automations.
 
-## Integrations
+## Integrations (Completed)
 
-- Ollama local chat.
-- OpenAI-compatible chat provider.
-- File read/write nodes.
-- HTTP auth helpers.
-- Scheduled triggers.
-- Webhook trigger server.
+- [x] Ollama local chat.
+- [x] OpenAI-compatible chat provider.
+- [x] File read/write nodes.
+- [x] HTTP auth helpers.
+- [x] Scheduled triggers.
+- [x] Webhook trigger server.
 
 ## Product Direction
 

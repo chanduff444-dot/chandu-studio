@@ -520,6 +520,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       </select>
       <button class="icon-btn" id="btn-new" title="New workflow">New</button>
       <button class="icon-btn" id="btn-save" title="Save (Ctrl+S)">Save</button>
+      <button class="icon-btn" id="btn-toggle-active" title="Activate or deactivate workflow">Inactive</button>
+      <button class="icon-btn" id="btn-delete-wf" title="Delete saved workflow" style="color:#ff8f8f;border-color:rgba(255,107,107,0.35)">Del</button>
       <button class="icon-btn" id="btn-import" title="Import workflow">Import</button>
       <button class="icon-btn" id="btn-export" title="Export workflow">Export</button>
       <button class="icon-btn" id="btn-templates" title="Templates">Templates</button>
@@ -564,6 +566,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       <div class="sel-rect" id="sel-rect"></div>
     </div>
     <div class="canvas-controls">
+      <button class="canvas-btn" id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="canvas-btn" id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+      <div class="canvas-sep"></div>
       <button class="canvas-btn" id="btn-fit" title="Fit to screen (Shift+H)">Fit</button>
       <div class="canvas-sep"></div>
       <button class="canvas-btn" id="btn-zoom-out" title="Zoom out">-</button>
@@ -673,6 +678,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       </div>
       <div class="settings-note">Use this when nodes are set to use global credentials.</div>
     </div>
+    <div class="settings-section">
+      <h3>Encrypted Credentials Vault</h3>
+      <div class="settings-grid">
+        <div style="display:flex;gap:6px">
+          <input id="cred-name" placeholder="Name (e.g. github_pat)">
+          <input id="cred-provider" placeholder="Provider (e.g. github)">
+        </div>
+        <div style="display:flex;gap:6px">
+          <input id="cred-secret" type="password" placeholder="Secret / API Key / Webhook URL">
+          <button class="icon-btn" id="btn-add-cred" style="height:34px;padding:0 12px">Add</button>
+        </div>
+      </div>
+      <div id="creds-list" style="margin-top:8px;max-height:90px;overflow:auto;font-size:11px;color:var(--text-muted)"></div>
+      <div class="settings-note">Reference in nodes by Credential Name or <code>{{cred.name}}</code>.</div>
+    </div>
     <div class="settings-actions">
       <button class="apply-btn" id="btn-save-settings">Save and Reconnect</button>
       <button class="danger-btn" style="margin-top:0;width:auto;padding:7px 14px" id="btn-close-settings">Cancel</button>
@@ -710,46 +730,167 @@ const CAT_COLOR = {
   AI:'var(--c-ai)', Logic:'var(--c-logic)', Transform:'var(--c-transform)',
 };
 const NODE_ABBR = {
-  manual_trigger:'TRG', webhook:'WEB', http_request:'HTTP', llm_chat:'AI',
-  transform:'XFORM', condition:'IF', switch:'SW', noop:'NOOP', stop_error:'STOP',
-  set_data:'SET', filter_items:'FLT', sort_items:'SRT', limit_items:'LIM',
-  code:'CODE',file_write:'FILE',
+  manual_trigger:'TRG', webhook:'WEB', schedule_trigger:'CRON', http_request:'HTTP', llm_chat:'AI',
+  ai_agent:'AGT', memory:'MEM', document_loader:'DOC', text_splitter:'SPLT', vector_store:'VEC', retrieval:'RAG',
+  transform:'XFORM', condition:'IF', switch:'SW', merge:'MRG', wait:'WAIT', noop:'NOOP', stop_error:'STOP',
+  set_data:'SET', rename_keys:'REN', filter_items:'FLT', sort_items:'SRT', limit_items:'LIM', aggregate:'AGG',
+  code:'CODE', file_write:'WFILE', file_read:'RFILE',
+  github:'GH', slack:'SLK', discord:'DSC', telegram:'TG', smtp_email:'MAIL', notion:'NOT', airtable:'AIR', database_query:'SQL',
 };
 const PARAM_SCHEMA = {
   manual_trigger:[{key:'label',label:'Label',type:'text'}],
   webhook:[{key:'path',label:'Webhook Path',type:'text'}],
+  schedule_trigger:[
+    {key:'cron',label:'Cron Expression (5-field, e.g. */5 * * * *)',type:'text'},
+    {key:'interval_seconds',label:'Or Interval Seconds (e.g. 60)',type:'number'},
+  ],
   http_request:[
     {key:'method',label:'Method',type:'select',options:['GET','POST','PUT','DELETE','PATCH']},
     {key:'url',label:'URL',type:'text'},
+    {key:'auth_type',label:'Auth Type',type:'select',options:['none','bearer','basic']},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'auth_token',label:'Auth Token / user:pass',type:'password'},
+    {key:'headers',label:'Headers (JSON)',type:'textarea'},
     {key:'body',label:'Body (JSON)',type:'textarea'},
   ],
   llm_chat:[
     {key:'provider',label:'Provider',type:'select',options:['ollama','openai','openai-compatible']},
     {key:'model',label:'Model',type:'text'},
     {key:'base_url',label:'Base URL',type:'text'},
+    {key:'credential',label:'Credential Name',type:'text'},
     {key:'api_key',label:'API Key',type:'password'},
     {key:'prompt',label:'Prompt Template',type:'textarea'},
+  ],
+  ai_agent:[
+    {key:'provider',label:'Provider',type:'select',options:['ollama','openai','openai-compatible']},
+    {key:'model',label:'Model',type:'text'},
+    {key:'base_url',label:'Base URL',type:'text'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'api_key',label:'API Key',type:'password'},
+    {key:'goal',label:'Agent Goal / Prompt',type:'textarea'},
+    {key:'tools',label:'Enabled Tools (comma-separated)',type:'text'},
+    {key:'max_steps',label:'Max ReAct Steps',type:'number'},
+    {key:'session_id',label:'Memory Session ID (optional)',type:'text'},
+    {key:'collection',label:'Knowledge Collection',type:'text'},
+  ],
+  memory:[
+    {key:'session_id',label:'Session ID',type:'text'},
+    {key:'action',label:'Action',type:'select',options:['append','get','clear']},
+    {key:'role',label:'Role',type:'select',options:['user','assistant','system']},
+    {key:'content',label:'Content Template',type:'textarea'},
+    {key:'window',label:'Window Size',type:'number'},
+  ],
+  document_loader:[
+    {key:'source',label:'File Path or URL',type:'text'},
+  ],
+  text_splitter:[
+    {key:'chunk_size',label:'Chunk Size (chars)',type:'number'},
+    {key:'chunk_overlap',label:'Chunk Overlap (chars)',type:'number'},
+  ],
+  vector_store:[
+    {key:'collection',label:'Collection Name',type:'text'},
+    {key:'action',label:'Action',type:'select',options:['upsert','stats','clear']},
+    {key:'embedding_provider',label:'Embedding Provider',type:'select',options:['local','ollama','openai','openai-compatible']},
+    {key:'embedding_model',label:'Embedding Model (optional)',type:'text'},
+    {key:'base_url',label:'Base URL (optional)',type:'text'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'api_key',label:'API Key',type:'password'},
+  ],
+  retrieval:[
+    {key:'collection',label:'Collection Name',type:'text'},
+    {key:'query',label:'Search Query',type:'textarea'},
+    {key:'top_k',label:'Top K Matches',type:'number'},
+    {key:'embedding_provider',label:'Embedding Provider',type:'select',options:['local','ollama','openai','openai-compatible']},
+    {key:'embedding_model',label:'Embedding Model (optional)',type:'text'},
+    {key:'base_url',label:'Base URL (optional)',type:'text'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'api_key',label:'API Key',type:'password'},
   ],
   transform:[{key:'expression',label:'Expression',type:'textarea'}],
   condition:[{key:'condition',label:'Condition Expression',type:'textarea'}],
   switch:[{key:'value',label:'Value',type:'text'},{key:'cases',label:'Cases (comma-separated)',type:'text'}],
+  merge:[{key:'mode',label:'Merge Mode',type:'select',options:['combine','append']}],
+  wait:[{key:'seconds',label:'Wait Seconds (0-60)',type:'number'}],
   noop:[],
   stop_error:[{key:'message',label:'Error Message',type:'text'}],
   set_data:[{key:'field',label:'Field Name',type:'text'},{key:'value',label:'Value',type:'text'}],
+  rename_keys:[{key:'mapping',label:'Mapping (old:new, ...)',type:'text'}],
   filter_items:[{key:'condition',label:'Filter Condition',type:'textarea'}],
   sort_items:[{key:'field',label:'Sort by Field',type:'text'},{key:'reverse',label:'Reverse',type:'select',options:['false','true']}],
   limit_items:[{key:'count',label:'Max Items',type:'number'}],
+  aggregate:[
+    {key:'operation',label:'Operation',type:'select',options:['count','sum','avg','min','max']},
+    {key:'field',label:'Numeric Field (optional for count)',type:'text'},
+  ],
   code:[{key:'expression',label:'Python Expression',type:'textarea'}],
   file_write:[{key:'path',label:'Output File Path',type:'text'}],
+  file_read:[{key:'path',label:'Input File Path',type:'text'}],
+  github:[
+    {key:'action',label:'Action',type:'select',options:['get_repo','list_issues','create_issue']},
+    {key:'repo',label:'Repo (owner/name)',type:'text'},
+    {key:'title',label:'Issue Title (create_issue)',type:'text'},
+    {key:'body',label:'Issue Body (create_issue)',type:'textarea'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'token',label:'GitHub Token (optional)',type:'password'},
+  ],
+  slack:[
+    {key:'webhook_url',label:'Webhook URL',type:'text'},
+    {key:'channel',label:'Channel (if using bot token)',type:'text'},
+    {key:'message',label:'Message',type:'textarea'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'token',label:'Bot Token (optional)',type:'password'},
+  ],
+  discord:[
+    {key:'webhook_url',label:'Webhook URL',type:'text'},
+    {key:'message',label:'Message',type:'textarea'},
+    {key:'credential',label:'Credential Name',type:'text'},
+  ],
+  telegram:[
+    {key:'chat_id',label:'Chat ID',type:'text'},
+    {key:'message',label:'Message',type:'textarea'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'token',label:'Bot Token',type:'password'},
+  ],
+  smtp_email:[
+    {key:'host',label:'SMTP Host',type:'text'},
+    {key:'port',label:'SMTP Port',type:'number'},
+    {key:'username',label:'Username',type:'text'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'password',label:'Password',type:'password'},
+    {key:'to',label:'To Email',type:'text'},
+    {key:'subject',label:'Subject',type:'text'},
+    {key:'body',label:'Body',type:'textarea'},
+  ],
+  notion:[
+    {key:'action',label:'Action',type:'select',options:['query_database','create_page']},
+    {key:'database_id',label:'Database ID',type:'text'},
+    {key:'title',label:'Page Title (create_page)',type:'text'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'token',label:'Notion Token',type:'password'},
+  ],
+  airtable:[
+    {key:'action',label:'Action',type:'select',options:['list_records','create_record']},
+    {key:'base_id',label:'Base ID',type:'text'},
+    {key:'table',label:'Table Name',type:'text'},
+    {key:'fields',label:'Fields JSON (create_record)',type:'textarea'},
+    {key:'credential',label:'Credential Name',type:'text'},
+    {key:'token',label:'Airtable Token',type:'password'},
+  ],
+  database_query:[
+    {key:'connection',label:'SQLite Path or Postgres URL',type:'text'},
+    {key:'query',label:'SQL Query',type:'textarea'},
+  ],
 };
 const FALLBACK_CATALOG = [
   {id:'manual_trigger',name:'Manual Trigger',category:'Trigger',description:'Start the workflow manually',params:{label:'Start'}},
-  {id:'webhook',name:'Webhook',category:'Trigger',description:'Triggered by HTTP request',params:{path:'/webhook/my-flow'}},
+  {id:'webhook',name:'Webhook',category:'Trigger',description:'Triggered by HTTP request at /webhook/<path>',params:{path:'/webhook/my-flow'}},
   {id:'http_request',name:'HTTP Request',category:'Action',description:'Call any REST API endpoint',params:{method:'GET',url:'https://httpbin.org/json',body:''}},
   {id:'file_write',name:'Write File',category:'Action',description:'Save data to a local file',params:{path:'.chandu-studio/output.json'}},
   {id:'llm_chat',name:'AI Chat',category:'AI',description:'Chat with Ollama or OpenAI-compatible LLM',params:{provider:'ollama',model:'llama3.2',base_url:'http://localhost:11434',prompt:'{{input}}',api_key:''}},
   {id:'condition',name:'IF Condition',category:'Logic',description:'Branch on a boolean expression',params:{condition:'true'}},
   {id:'switch',name:'Switch',category:'Logic',description:'Route to one of multiple branches',params:{value:'input',cases:'default'}},
+  {id:'merge',name:'Merge',category:'Logic',description:'Combine data from one or more incoming branches',params:{mode:'combine'}},
+  {id:'wait',name:'Wait',category:'Logic',description:'Pause workflow execution for a number of seconds',params:{seconds:'1'}},
   {id:'noop',name:'No Operation',category:'Logic',description:'Pass data through unchanged',params:{}},
   {id:'stop_error',name:'Stop and Error',category:'Logic',description:'Halt workflow with a custom error',params:{message:'Stopped'}},
   {id:'set_data',name:'Set Data',category:'Transform',description:'Set or overwrite a field in the data',params:{field:'key',value:'hello'}},
@@ -764,8 +905,9 @@ const S = {
   nodes:[], edges:[],
   selectedId:null,
   pan:{x:80,y:60}, zoom:1,
-  workflow:{id:null, name:'My Workflow'},
+  workflow:{id:null, name:'My Workflow', active:false},
   catalog:[], executions:[],
+  undoStack:[], redoStack:[], clipboard:null,
   selectedExecutionId:null,
   inspectorTab:'params',
   isRunning:false,
@@ -1005,7 +1147,65 @@ function updateMinimap() {
   minimapSvg.appendChild(v);
 }
 
-function addNode(type, x, y) {
+function snapshotState() {
+  return JSON.stringify({
+    nodes: S.nodes.map(n => ({ id:n.id, type:n.type, label:n.label, category:n.category, x:n.x, y:n.y, params:{...n.params} })),
+    edges: S.edges.map(e => ({...e})),
+  });
+}
+
+function pushUndo() {
+  S.undoStack.push(snapshotState());
+  if (S.undoStack.length > 50) S.undoStack.shift();
+  S.redoStack = [];
+}
+
+function restoreSnapshot(raw) {
+  const snap = JSON.parse(raw);
+  S.nodes = (snap.nodes || []).map(n => ({ ...n, status:null, _preview:null }));
+  S.edges = snap.edges || [];
+  if (S.selectedId && !S.nodes.find(n => n.id === S.selectedId)) S.selectedId = null;
+  render();
+  renderInspector();
+}
+
+function undo() {
+  if (!S.undoStack.length) { log('Nothing to undo.'); return; }
+  S.redoStack.push(snapshotState());
+  restoreSnapshot(S.undoStack.pop());
+  log('Undo.');
+}
+
+function redo() {
+  if (!S.redoStack.length) { log('Nothing to redo.'); return; }
+  S.undoStack.push(snapshotState());
+  restoreSnapshot(S.redoStack.pop());
+  log('Redo.');
+}
+
+function copySelected() {
+  const node = S.nodes.find(n => n.id === S.selectedId);
+  if (!node) return;
+  S.clipboard = { type:node.type, label:node.label, category:node.category, x:node.x, y:node.y, params:{...node.params} };
+  log(`Copied: ${node.label}`);
+}
+
+function pasteNode() {
+  if (!S.clipboard) return;
+  pushUndo();
+  const src = S.clipboard;
+  const node = addNode(src.type, src.x + 36, src.y + 36, true);
+  node.label = src.label + ' (copy)';
+  node.category = src.category;
+  node.params = { ...src.params };
+  S.clipboard = { ...src, x: node.x, y: node.y };
+  render();
+  select(node.id);
+  log(`Pasted: ${node.label}`);
+}
+
+function addNode(type, x, y, skipUndo=false) {
+  if (!skipUndo) pushUndo();
   const cat = S.catalog.find(c => c.id === type) || {};
   const node = {
     id: 'node_'+uid(), type,
@@ -1028,6 +1228,7 @@ function addNodeCenter(type) {
 }
 
 function deleteNode(id) {
+  pushUndo();
   S.nodes = S.nodes.filter(n => n.id !== id);
   S.edges = S.edges.filter(e => e.source !== id && e.target !== id);
   if (S.selectedId === id) select(null);
@@ -1037,16 +1238,18 @@ function deleteNode(id) {
 function duplicateNode(id) {
   const src = S.nodes.find(n => n.id === id);
   if (!src) return;
-  addNode(src.type, src.x + 30, src.y + 40);
-  const dup = S.nodes[S.nodes.length-1];
+  pushUndo();
+  const dup = addNode(src.type, src.x + 30, src.y + 40, true);
   dup.label = src.label + ' (copy)';
   dup.params = { ...src.params };
   render();
+  select(dup.id);
 }
 
 function addEdge(srcId, tgtId) {
   if (srcId === tgtId) return;
   if (S.edges.find(e => e.source===srcId && e.target===tgtId)) return;
+  pushUndo();
   S.edges.push({ id:'edge_'+uid(), source:srcId, target:tgtId });
   renderEdges();
 }
@@ -1088,6 +1291,13 @@ function renderInspector() {
     html += `</div>`;
   });
   html += `<button class="apply-btn" id="btn-apply">Apply Changes</button>`;
+  if (node._lastInput !== undefined) {
+    html += `
+      <div class="field" style="margin-top:12px;border-top:1px solid var(--border-subtle);padding-top:12px">
+        <label>Last Input</label>
+        <div class="output-box">${esc(JSON.stringify(node._lastInput, null, 2))}</div>
+      </div>`;
+  }
   if (node._lastOutput !== undefined) {
     html += `
       <div class="field" style="margin-top:12px;border-top:1px solid var(--border-subtle);padding-top:12px">
@@ -1100,6 +1310,7 @@ function renderInspector() {
 }
 
 function applyInspector(node) {
+  pushUndo();
   const labelEl = G('ifield-label');
   if (labelEl) node.label = labelEl.value.trim() || node.label;
   const schema = PARAM_SCHEMA[node.type] || [];
@@ -1159,7 +1370,7 @@ async function runWorkflow() {
   runBtn.disabled = true;
   runBtn.textContent = 'Running...';
   logsBody.textContent = '';
-  S.nodes.forEach(n => { n.status = 'running'; n._preview = null; n._lastOutput = undefined; });
+  S.nodes.forEach(n => { n.status = 'running'; n._preview = null; n._lastInput = undefined; n._lastOutput = undefined; });
   renderNodes(); renderEdges();
   const wf = {
     id:   S.workflow.id,
@@ -1175,9 +1386,10 @@ async function runWorkflow() {
     const steps = res.output?.steps || [];
     steps.forEach((step, i) => {
       setTimeout(() => {
-        const node = S.nodes[i];
+        const node = (step.node_id && S.nodes.find(n => n.id === step.node_id)) || S.nodes[i];
         if (!node) return;
         node.status = step.status === 'success' ? 'done' : 'failed';
+        node._lastInput = step.input;
         node._lastOutput = step.output;
         node._preview = step.output ? JSON.stringify(step.output).slice(0,60) : null;
         renderNodes();
@@ -1242,21 +1454,67 @@ function updateMsg(id, text) {
   chatMsgs.scrollTop = chatMsgs.scrollHeight;
 }
 
+function syncActiveButton() {
+  const btn = G('btn-toggle-active');
+  if (!btn) return;
+  const active = Boolean(S.workflow.active);
+  btn.textContent = active ? 'Active' : 'Inactive';
+  btn.style.color = active ? 'var(--success)' : 'var(--accent-primary)';
+  btn.style.borderColor = active ? 'rgba(107,211,138,0.5)' : 'rgba(211,214,219,0.28)';
+}
+
+async function toggleWorkflowActive() {
+  if (!S.workflow.id) {
+    await saveWorkflow();
+    if (!S.workflow.id) return;
+  }
+  const nextActive = !Boolean(S.workflow.active);
+  try {
+    const endpoint = nextActive ? `/workflows/${S.workflow.id}/activate` : `/workflows/${S.workflow.id}/deactivate`;
+    const res = await API.post(endpoint, {});
+    S.workflow.active = Boolean(res.workflow?.active ?? nextActive);
+    syncActiveButton();
+    log(`Workflow "${S.workflow.name}" ${S.workflow.active ? 'activated' : 'deactivated'}.`);
+  } catch (e) {
+    log('Toggle active failed: ' + e.message);
+  }
+}
+
+async function deleteCurrentWorkflow() {
+  if (!S.workflow.id) { log('No saved workflow selected to delete.'); return; }
+  if (!confirm(`Delete saved workflow "${S.workflow.name}"?`)) return;
+  try {
+    await API.del(`/workflows/${S.workflow.id}`);
+    log(`Deleted workflow: "${S.workflow.name}"`);
+    S.nodes = []; S.edges = []; S.workflow = { id:null, name:'My Workflow', active:false };
+    S.undoStack = []; S.redoStack = [];
+    wfTitle.value = S.workflow.name;
+    syncActiveButton();
+    select(null);
+    render();
+    await refreshWfList();
+  } catch (e) {
+    log('Delete failed: ' + e.message);
+  }
+}
+
 async function saveWorkflow() {
   const wf = {
     id:    S.workflow.id || ('wf_'+uid()),
     name:  wfTitle.value.trim() || 'My Workflow',
     nodes: S.nodes.map(n => ({ id:n.id, type:n.type, label:n.label, category:n.category, x:n.x, y:n.y, params:{...n.params} })),
     edges: S.edges.map(e => ({...e})),
-    active: false, tags:[],
+    active: Boolean(S.workflow.active), tags:[],
   };
   S.workflow.id = wf.id;
+  S.workflow.name = wf.name;
   try {
     const all = await API.get('/projects');
     const projects = all.projects || [];
     const idx = projects.findIndex(p => p.id === wf.id);
     if (idx >= 0) projects[idx] = wf; else projects.push(wf);
     await API.post('/projects', { projects, activeProjectId: wf.id });
+    syncActiveButton();
     log(`Saved: "${wf.name}"`);
     await refreshWfList();
     wfSelect.value = wf.id;
@@ -1313,10 +1571,12 @@ async function loadWorkflow(id) {
     const all = await API.get('/projects');
     const wf = (all.projects||[]).find(p => p.id === id);
     if (!wf) return;
-    S.workflow = { id:wf.id, name:wf.name };
+    S.workflow = { id:wf.id, name:wf.name, active:Boolean(wf.active) };
     wfTitle.value = wf.name;
     S.nodes = (wf.nodes||[]).map(n => ({ ...n, status:null, _preview:null }));
     S.edges = wf.edges||[];
+    S.undoStack = []; S.redoStack = [];
+    syncActiveButton();
     select(null);
     render();
     fitView();
@@ -1343,15 +1603,50 @@ async function loadExecutions() {
 }
 
 function renderHistory() {
-  if (!S.executions.length) { histBody.innerHTML = '<div style="color:var(--text-muted);font-size:11px;padding:4px">No runs yet.</div>'; return; }
+  if (!S.executions.length) {
+    histBody.innerHTML = '<div style="color:var(--text-muted);font-size:11px;padding:4px">No runs yet.</div>';
+    histDetails.innerHTML = '<div style="color:var(--text-muted)">Select a run to view details.</div>';
+    return;
+  }
   histBody.innerHTML = S.executions.slice(0,30).map(ex => {
     const t = ex.created_at ? new Date(ex.created_at*1000).toLocaleTimeString() : '';
-    return `<div class="hist-item">
+    const active = ex.id === S.selectedExecutionId ? ' style="background:rgba(211,214,219,0.12)"' : '';
+    return `<div class="hist-item" data-exid="${esc(ex.id)}"${active}>
       <span class="hist-name" title="${esc(ex.workflow_name||'')}">${esc(ex.workflow_name||'Workflow')}</span>
       <span style="color:var(--text-muted);font-size:10px;flex-shrink:0">${t}</span>
       <span class="status-badge ${ex.status}">${esc(ex.status)}</span>
     </div>`;
   }).join('');
+  histBody.querySelectorAll('.hist-item').forEach(el => {
+    el.addEventListener('click', () => {
+      S.selectedExecutionId = el.dataset.exid;
+      renderHistory();
+      renderHistoryDetails();
+    });
+  });
+  renderHistoryDetails();
+}
+
+function renderHistoryDetails() {
+  const ex = S.executions.find(item => item.id === S.selectedExecutionId);
+  if (!ex) {
+    histDetails.innerHTML = '<div style="color:var(--text-muted)">Select a run to view node input/output.</div>';
+    return;
+  }
+  const steps = ex.output?.steps || [];
+  let html = `<div class="detail-row"><span class="detail-label">Run</span><span class="detail-value">${esc(ex.workflow_name || 'Workflow')} (${steps.length} steps)</span></div>`;
+  steps.forEach((step, idx) => {
+    const inStr = esc(JSON.stringify(step.input ?? null));
+    const outStr = esc(JSON.stringify(step.output ?? step.error ?? null));
+    html += `<details style="margin-bottom:4px;border:1px solid rgba(211,214,219,0.12);border-radius:5px;padding:3px 6px">
+      <summary style="cursor:pointer;font-size:10px;color:var(--text-primary)">${idx+1}. ${esc(step.label || step.agent)} [${esc(step.status)}]</summary>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:10px;margin-top:4px;color:var(--text-muted)">
+        <div><b>IN:</b> ${inStr.slice(0, 260)}</div>
+        <div><b>OUT:</b> ${outStr.slice(0, 260)}</div>
+      </div>
+    </details>`;
+  });
+  histDetails.innerHTML = html;
 }
 
 async function loadCatalog() {
@@ -1513,6 +1808,7 @@ function initEvents() {
   edgesSvg.addEventListener('click', e => {
     const el = e.target.closest('[data-eid]');
     if (el && confirm('Delete this connection?')) {
+      pushUndo();
       S.edges = S.edges.filter(e2 => e2.id !== el.dataset.eid);
       renderEdges();
     }
@@ -1544,18 +1840,26 @@ function initEvents() {
     if ((e.ctrlKey||e.metaKey) && e.key === 's') { e.preventDefault(); saveWorkflow(); }
     if ((e.ctrlKey||e.metaKey) && (e.key==='H'||e.key==='h')) { e.preventDefault(); fitView(); }
     if ((e.ctrlKey||e.metaKey) && e.key === 'd') { e.preventDefault(); if(S.selectedId) duplicateNode(S.selectedId); }
+    if ((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    if ((e.ctrlKey||e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelected(); }
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteNode(); }
     if (e.key === 'Enter' && (e.ctrlKey||e.metaKey)) runWorkflow();
   });
   window.addEventListener('keyup', e => {
     if (e.code === 'Space') { S.spaceDown = false; canvasEl.style.cursor = ''; }
   });
 
+  G('btn-undo').addEventListener('click', undo);
+  G('btn-redo').addEventListener('click', redo);
   G('btn-fit').addEventListener('click', fitView);
   G('btn-zoom-in').addEventListener('click', () => setZoom(S.zoom*1.25));
   G('btn-zoom-out').addEventListener('click', () => setZoom(S.zoom*0.8));
   G('btn-minimap').addEventListener('click', () => minimapEl.classList.toggle('hidden'));
   G('btn-run').addEventListener('click', runWorkflow);
   G('btn-save').addEventListener('click', saveWorkflow);
+  G('btn-toggle-active').addEventListener('click', toggleWorkflowActive);
+  G('btn-delete-wf').addEventListener('click', deleteCurrentWorkflow);
   G('btn-export').addEventListener('click', exportWorkflow);
   G('btn-import').addEventListener('click', () => importFile.click());
   importFile.addEventListener('change', (event) => importWorkflowFile(event.target.files[0]));
@@ -1599,9 +1903,22 @@ function initEvents() {
     applyTransform();
   });
 
-  G('btn-settings').addEventListener('click', () => G('settings-panel').classList.add('open'));
-  G('btn-sidebar-settings').addEventListener('click', () => G('settings-panel').classList.add('open'));
+  G('btn-settings').addEventListener('click', () => { G('settings-panel').classList.add('open'); loadCredentialsUI(); });
+  G('btn-sidebar-settings').addEventListener('click', () => { G('settings-panel').classList.add('open'); loadCredentialsUI(); });
   G('btn-close-settings').addEventListener('click', () => G('settings-panel').classList.remove('open'));
+  G('btn-add-cred').addEventListener('click', async () => {
+    const name = G('cred-name').value.trim();
+    const provider = G('cred-provider').value.trim() || 'generic';
+    const secret = G('cred-secret').value;
+    if (!name || !secret) { log('Credential name and secret are required.'); return; }
+    try {
+      await API.post('/credentials', { name, provider, secret });
+      G('cred-name').value = '';
+      G('cred-secret').value = '';
+      log(`Encrypted credential saved: ${name}`);
+      await loadCredentialsUI();
+    } catch (e) { log('Save credential failed: ' + e.message); }
+  });
   G('btn-save-settings').addEventListener('click', async () => {
     S.settings.apiUrl = G('set-api-url').value.trim() || S.settings.apiUrl;
     S.settings.ollamaUrl = G('set-ollama-url').value.trim() || S.settings.ollamaUrl;
@@ -1632,6 +1949,29 @@ function initEvents() {
 }
 
 function closeCtx() { ctxMenu.classList.remove('open'); }
+
+async function loadCredentialsUI() {
+  const el = G('creds-list');
+  if (!el) return;
+  try {
+    const res = await API.get('/credentials');
+    const creds = res.credentials || [];
+    if (!creds.length) { el.innerHTML = 'No stored credentials yet.'; return; }
+    el.innerHTML = creds.map(c =>
+      `<div style="display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid rgba(211,214,219,0.08)">
+        <strong style="color:var(--text-primary)">${esc(c.name)}</strong>
+        <span>(${esc(c.provider)})</span>
+        <button class="icon-btn" data-del-cred="${esc(c.id)}" style="margin-left:auto;height:22px;font-size:10px;color:#ff8f8f">Delete</button>
+      </div>`
+    ).join('');
+    el.querySelectorAll('[data-del-cred]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await API.del('/credentials/' + btn.dataset.delCred);
+        await loadCredentialsUI();
+      });
+    });
+  } catch { el.innerHTML = 'Unable to load credentials.'; }
+}
 
 async function init() {
   const params = new URLSearchParams(window.location.search || '');

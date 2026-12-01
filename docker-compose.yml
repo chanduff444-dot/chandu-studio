@@ -1,0 +1,25 @@
+services:
+  chandu-studio:
+    build: .
+    container_name: chandu-studio
+    ports:
+      - "8001:8001"
+    environment:
+      - CHANDU_REQUIRE_AUTH=false
+    volumes:
+      - chandu_data:/app/.chandu-studio
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: chandu-ollama
+    profiles: ["ai"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  chandu_data:
+  ollama_data:
