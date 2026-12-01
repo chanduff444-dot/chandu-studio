@@ -526,7 +526,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   height:100%;border-radius:999px;
   background:linear-gradient(90deg,#dc2626,#f87171,#ffffff);
   box-shadow:0 0 12px rgba(220,38,38,0.7);
-  animation:ckBar 1.85s cubic-bezier(0.22,1,0.36,1) forwards;
+  animation:ckBar 3s cubic-bezier(0.22,1,0.36,1) forwards;
 }
 .ck-status{font-size:11px;color:#8d949b;font-family:"JetBrains Mono",monospace;letter-spacing:0.04em}
 
@@ -2063,23 +2063,29 @@ async function init() {
   const splash = G('ck-splash');
   const splashStatus = G('ck-splash-status');
   const splashVideo = G('ck-splash-video');
+  const splashStart = performance.now();
+  const MIN_SPLASH_MS = 3000;
   if (splashStatus) splashStatus.textContent = ok ? 'Engine online · Ready' : 'Studio ready';
   if (splash) {
     let hidden = false;
-    const hideSplash = () => {
+    const hideNow = () => {
       if (hidden) return;
       hidden = true;
       splash.classList.add('hide');
       if (splashVideo) { try { splashVideo.pause(); } catch {} }
     };
-    splash.addEventListener('click', hideSplash);
+    const hideAfterMin = () => {
+      const wait = Math.max(0, MIN_SPLASH_MS - (performance.now() - splashStart));
+      setTimeout(hideNow, wait);
+    };
+    splash.addEventListener('click', hideNow);
     if (splashVideo) {
-      splashVideo.addEventListener('ended', hideSplash);
-      splashVideo.addEventListener('error', () => setTimeout(hideSplash, 1800));
-      splashVideo.play().catch(() => setTimeout(hideSplash, 2000));
-      setTimeout(hideSplash, 7000);
+      splashVideo.addEventListener('ended', hideAfterMin);
+      splashVideo.addEventListener('error', hideAfterMin);
+      splashVideo.play().catch(hideAfterMin);
+      setTimeout(hideAfterMin, 7000);
     } else {
-      setTimeout(hideSplash, 2000);
+      hideAfterMin();
     }
   }
 }
